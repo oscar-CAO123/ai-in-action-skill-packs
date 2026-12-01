@@ -1,6 +1,6 @@
 {
   "name": "ai-in-action",
-  "description": "The AI in Action skills, current drops 1, 8 and 15 September, 6 October, 3 and 17 November 2026: the gauntlet, sharing your skills as a plugin, computer use, Seedance prompting, the content formats, stop the slop, the content operating system, the Blender motion study, the content machine, the ad tape recut, the soundbite miner, the agent context transfer, build your own CRM, voice quote, agent loops, the email newsletter, and the content system update.",
+  "description": "The AI in Action skills, current drops 1, 8 and 15 September, 6 October, 3 and 17 November and 1 December 2026: the gauntlet, sharing your skills as a plugin, computer use, Seedance prompting, the content formats, stop the slop, the content operating system, the Blender motion study, the content machine, the ad tape recut, the soundbite miner, the agent context transfer, build your own CRM, voice quote, agent loops, the email newsletter, the content system update, and hiring signals.",
   "version": "2026.11.17",
   "author": {
     "name": "Open Operator",
@@ -25,7 +25,8 @@
     "./2026-11-03/02-voice-quote",
     "./2026-11-17/01-agent-loops",
     "./2026-11-17/02-email-newsletter",
-    "./2026-11-17/04-content-operating-system-update"
+    "./2026-11-17/04-content-operating-system-update",
+    "./2026-12-01/01-hiring-signals"
   ],
   "keywords": [
     "skills",
