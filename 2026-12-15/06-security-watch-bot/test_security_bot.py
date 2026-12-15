@@ -91,6 +91,24 @@ class Discovery(unittest.TestCase):
         self.assertTrue(any("pipe" in u for u in inv["unreadable"]))
 
 
+    def test_final_round_discovery(self):
+        import time
+        conns = [{"app": "chat", "account": "a@b.example", "scopes": ["read"], "token": "xoxb-" + "1234567890-abcdefghijkl"}]
+        self.assertNotIn("abcdefghijkl", json.dumps(discover.discover(self.ws, conns)))
+        (self.ws / "notes.txt").write_text("eyJ" * 100000)
+        t0 = time.time()
+        discover.discover(self.ws)
+        self.assertLess(time.time() - t0, 10)
+        out = self.tmp / "out"
+        out.mkdir()
+        victim = self.tmp / "victim.txt"
+        victim.write_text("keep")
+        (out / "inventory.md").symlink_to(victim)
+        with self.assertRaises(OSError):
+            discover.main([str(self.ws), "--out", str(out)])
+        self.assertEqual(victim.read_text(), "keep")
+
+
 class Phishing(unittest.TestCase):
     def score(self, name):
         return phish_check.check((MAIL / name).read_bytes(), ["brightside-plumbing.example"], KNOWN)
@@ -143,6 +161,13 @@ class Phishing(unittest.TestCase):
         billing = ("From: Greenleaf Supplies via Billing <invoices@billing-service.example>\nReply-To: accounts@greenleaf-supplies.example\n"
                    "Authentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice")
         self.assertEqual(self.mail(billing, "Invoice attached.")["level"], "low")
+
+    def test_final_round_phishing(self):
+        h = "From: Greenleaf Supplies <invoices@xero.com>\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
+        self.assertEqual(self.mail(h, "Please find invoice attached.")["level"], "low")
+        h = "From: accounts@greenleaf-supplies.example\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
+        r = self.mail(h, "Invoice 4474 attached. Updated payment details are on page 2 of the statement.")
+        self.assertFalse(any("bank or payment" in x for x in r["reasons"]))
 
     def test_no_false_alarms_on_normal_mail(self):
         h = "From: Potato Co <accounts@potato.example>\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
@@ -241,6 +266,16 @@ class Ledger(unittest.TestCase):
         out = self.say(self.l.record, "r", [self.f("ok", "critical", "Real problem"), {"key": "", "severity": "high"}])
         self.assertIn("[CRITICAL] Real problem", out)
         self.assertIn("[CHECK]", out)
+
+    def test_final_round_ledger(self):
+        import time
+        self.say(self.l.record, "r", [self.f("crit", "critical", "C")])
+        for _ in range(3):
+            out = self.say(self.l.record, "r", [{**self.f("crit", "Critical", "C")}, self.f("low", "low", "L")])
+            self.assertNotIn("CLEARED", out)
+        t0 = time.time()
+        self.say(self.l.record, "r", [self.f("k1", "high", "eyJ" * 60000)])
+        self.assertLess(time.time() - t0, 5)
 
     def test_flapping_does_not_realert(self):
         self.say(self.l.record, "r", [self.f("a", "medium", "A")])

@@ -25,8 +25,9 @@ MAX_BODY = 200_000
 URGENT = re.compile(r"(?i)\b(urgent|immediately|within 24 hours|account (will be )?(suspended|closed|locked)|verify your "
                     r"(account|identity)|unusual (sign-?in|activity)|payment (failed|declined)|"
                     r"update (your )?(bank|payment) details|gift cards?|wire transfer|confidential request)\b")
-BANK_CHANGE = re.compile(r"(?i)\b(new|updated|changed?|change (of|to)( our)?|different)\s+(bank|banking|account|payment|remittance)\s+"
-                         r"(details|number|account|info(rmation)?)|\b(we|our company) (have|has) (changed|moved|switched) banks?\b|"
+BANK_CHANGE = re.compile(r"(?i)\b(our|my|their) (new|updated|changed|different) (bank|banking|account|payment|remittance)\s+"
+                         r"(details|number|account|info(rmation)?)|\bplease (update|change|amend) (our|the|your records with our) "
+                         r"(bank|banking|payment|remittance) (details|information)|\bchange (of|to) (our )?(bank|banking|account) details|\b(we|our company) (have|has) (changed|moved|switched) banks?\b|"
                          r"\b(bank|banking|account|payment|remittance) (details|information) (have|has) (been )?(changed|updated)|"
                          r"\b(have|has) (updated|changed) (our|their|the) (bank|banking|account|payment|remittance) (details|information)|"
                          r"\bnew (BSB|IBAN|SWIFT|sort code)\b")
@@ -34,6 +35,8 @@ RISKY_ATTACH = re.compile(r"(?i)\.(exe|scr|js|jse|vbs|vbe|wsf|wsh|hta|msi|msix|a
                           r"chm|application|iso|img|vhdx?|html?|svg|url|lnk|one|docm|xlsm|xlsb|xlam|pptm|xll|reg)$")
 ARCHIVE = re.compile(r"(?i)\.(zip|7z|rar|gz|tgz|cab)$")
 BAD_SCHEMES = ("javascript", "data", "vbscript", "file")
+BILLING = {"xero.com", "myob.com", "intuit.com", "quickbooks.com", "stripe.com", "paypal.com", "squareup.com",
+           "invoice2go.com", "freshbooks.com", "zoho.com", "billing-service.example"}  # send invoices for other businesses
 FREEMAIL = {"gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com", "aol.com",
             "live.com", "gmx.com", "mail.com", "yandex.com", "zoho.com",
             "freemail.example"}  # the last one stands in for a free mail service in the examples and tests
@@ -214,8 +217,8 @@ def _check(raw, my_domains, known):
     squashed = re.sub(r"[^a-z0-9]", "", skeleton(name))
     for t in trusted:
         brand = skeleton(label(t))
-        if any(base(r) == base(t) for r in reply if r):
-            continue  # a billing service sending on behalf of someone you deal with, replies going to them
+        if any(base(r) == base(t) for r in reply if r) or (base(from_dom) in BILLING and "dmarc=pass" in auths):
+            continue  # a billing service sending on behalf of someone you deal with
         if len(brand) >= 4 and (brand in name_words or (len(brand) >= 6 and brand in squashed)) and base(from_dom) != base(t):
             add(30, f"display name looks like {label(t)} but the address is at {from_dom}")
             break

@@ -37,7 +37,7 @@ SECRET_SHAPES = {
     "Google API key": r"AIza[0-9A-Za-z_-]{30,}",
     "Slack token": r"xox[abprs]-[A-Za-z0-9-]{10,}",
     "Private key block": r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----",
-    "Web token": r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}",
+    "Web token": r"eyJ[A-Za-z0-9_-]{10,300}\.[A-Za-z0-9_-]{10,600}\.[A-Za-z0-9_-]{5,300}",
     "Password in a URL": r"[a-z][a-z0-9+.-]*://[^\s/@]+:[^\s@]+@",
     "Assigned secret": r"(?i)(api[_-]?key|secret|token|passw(or)?d)[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']",
     "Assigned secret (unquoted)": r"(?i)\b[a-z0-9_]*(api[_-]?key|secret|token|passw(or)?d)[a-z0-9_]*\s*[:=]\s*[^\s\"'#]{12,}",
@@ -102,7 +102,9 @@ def packages(path, text):
 
 def discover(root, connectors=None):
     root = Path(root).resolve()
-    conns = [c for c in (connectors or []) if isinstance(c, dict)]
+    conns = [{k: (mask(c[k]) if k != "scopes" else [mask(s) for s in c[k]] if isinstance(c[k], list) else [])
+              for k in ("app", "account", "scopes") if k in c}
+             for c in (connectors or []) if isinstance(c, dict)]  # nothing else a connector list carries (tokens) is kept
     inv = {"workspace": mask(root.name), "connectors": conns,
            "can_act": [f"{mask(c.get('app'))}: " + (', '.join(str(s) for s in c.get('scopes') if str(s).lower() not in READ_ONLY_SCOPES)
                                                        if c.get('scopes') else "scopes unknown, treat as able to act")
@@ -147,6 +149,9 @@ def discover(root, connectors=None):
                 except Exception:
                     inv["unreadable"].append(f"{rel}: could not be parsed for packages")
             for i, line in enumerate(text.splitlines(), 1):
+                if len(line) > 4000:
+                    inv["unreadable"].append(f"{rel} line {i}: too long to check, not fully checked")
+                    line = line[:4000]
                 for label, pat in SECRET_SHAPES.items():
                     if re.search(pat, line):
                         inv["secret_shapes"].append({"file": rel, "line": i, "looks_like": label})
@@ -188,8 +193,10 @@ def main(argv=None):
     if any(p.is_symlink() for p in steps):
         sys.exit("refused: the output folder is a link to somewhere else")
     out.mkdir(parents=True, exist_ok=True)
-    (out / "inventory.json").write_text(json.dumps(inv, indent=1))
-    (out / "inventory.md").write_text(markdown(inv))
+    for name, body in (("inventory.json", json.dumps(inv, indent=1)), ("inventory.md", markdown(inv))):
+        fd = os.open(out / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "w") as f:  # O_NOFOLLOW: a planted link in the output folder is refused, never written through
+            f.write(body)
     print(f"inventory written to {out}/: {len(inv['repos'])} repos, {len(inv['connectors'])} connected apps "
           f"({len(inv['can_act'])} can act), {len(inv['secret_files'])} secret-named files, "
           f"{len(inv['secret_shapes'])} secret-shaped lines, {len(inv['stack'])} packages")

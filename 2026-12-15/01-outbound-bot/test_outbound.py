@@ -272,16 +272,40 @@ class Outbound(unittest.TestCase):
     def test_urls_with_hidden_or_id_forms_are_refused(self):
         self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/example-person-0002\u200b"))
         self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/ACoAAB12345"))
+        self.approve_all()
         code, out = self.cli("optout", "https://www.linkedin.com/in/ACoAAB12345")
         self.assertEqual(code, 1)
-        self.assertIn("NOT RECORDED", out)
-        self.assertEqual(self.cli("replied", "https://www.linkedin.com/in/ACoAAB12345")[0], 1)
+        self.assertIn("hold", out)
+        self.assertEqual(self.batch()["people"], [])  # everything waits for the owner
+        self.cli("resolve-hold", "https://www.linkedin.com/in/ACoAAB12345", "https://www.linkedin.com/in/example-person-0002")
+        urls = [p["url"] for p in self.batch()["people"]]
+        self.assertTrue(urls)
+        self.assertFalse(any("0002" in u for u in urls))
 
     def test_templates_with_hidden_chars_or_odd_placeholders_refused(self):
         for text in ("Happy to connect.\u200b", "Hi {First_Name}", "Hi {first_name2}", "Hi {first-name"):
             Path(self.dir, "n.txt").write_text(text, encoding="utf-8")
             with self.assertRaises(SystemExit, msg=text):
                 self.cli("campaign-add", "--name", "x", "--note", str(Path(self.dir, "n.txt")))
+
+    def test_late_record_of_a_followup_is_kept(self):
+        url = self.invite_and_accept()
+        self.cli("approve-followups")
+        text = json.loads(self.cli("followups")[1])[0]["text"]
+        self.cli("check-followup", url, "--text", text)
+        self.sql("UPDATE people SET checked = replace(checked, substr(checked, -20), ?)", self.ago(minutes=30))
+        self.cli("followup-sent", url)
+        self.assertEqual(json.loads(self.cli("followups")[1]), [])
+
+    def test_odd_pause_dates_and_wide_braces(self):
+        self.approve_all()
+        self.cli("pause", "--until", "9999-12-31T23:00:00-10:00", "--reason", "warning")
+        self.assertEqual(self.batch()["people"], [])
+        Path(self.dir, "n.txt").write_text("Hi \uff5bfirst_name\uff5d, hello", encoding="utf-8")
+        self.cli("campaign-add", "--name", "wide", "--note", str(Path(self.dir, "n.txt")))
+        con = self.o.db()
+        note = con.execute("SELECT note FROM campaigns WHERE name = 'wide'").fetchone()[0]
+        self.assertEqual(note, "Hi {first_name}, hello")
 
     def test_followups_have_a_daily_cap(self):
         url = self.invite_and_accept()

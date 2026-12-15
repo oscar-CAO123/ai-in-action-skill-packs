@@ -28,6 +28,7 @@ Agent commands (safe to schedule):
     renewals                          old pending invites to withdraw, and who may be invited once more
     withdrawn URL                     record a withdrawal
     requeue URL                       after the wait, put a withdrawn person back for your approval (once only)
+    resolve-hold ID_URL NAME_URL      owner: match an opt-out or reply that came as a member-ID link (outreach waits)
     report                            counts for today, this week, and anyone held
 
 What the PIN does and does not do: it stops a scheduled agent approving its own work, by accident or because a web
@@ -172,6 +173,7 @@ def db():
         invited_at TEXT, accepted_at TEXT, replied_at TEXT, withdrawn_at TEXT, reinvited INTEGER DEFAULT 0,
         stage INTEGER DEFAULT 0, last_sent_at TEXT, followup_ok TEXT, reason TEXT, checked TEXT);
     CREATE TABLE IF NOT EXISTS optouts (key TEXT PRIMARY KEY, at TEXT);
+    CREATE TABLE IF NOT EXISTS holds (url TEXT PRIMARY KEY, kind TEXT, at TEXT);
     CREATE TABLE IF NOT EXISTS events (at TEXT, key TEXT, kind TEXT, detail TEXT);
     CREATE TABLE IF NOT EXISTS pause (id INTEGER PRIMARY KEY CHECK (id = 1), until TEXT, reason TEXT);
     CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK (id = 1), salt TEXT, pin_hash TEXT,
@@ -236,8 +238,9 @@ def set_pin(con, a):
 # ------------------------------------------------------------------ owner commands
 
 def campaign_add(con, a):
-    note = Path(a.note).read_text().strip()
-    follow = [t.strip() for t in Path(a.followups).read_text().split("\n---\n") if t.strip()] if a.followups else []
+    nf = lambda t: unicodedata.normalize("NFKC", t)  # full-width braces and look-alike letters become plain ones
+    note = nf(Path(a.note).read_text()).strip()
+    follow = [t.strip() for t in nf(Path(a.followups).read_text()).split("\n---\n") if t.strip()] if a.followups else []
     for t in [note] + follow:
         if hidden_chars(t):
             sys.exit("refused: a template holds characters you cannot see; retype it")
@@ -289,6 +292,8 @@ def approve_people(con, a):
 
 
 def approve_followups(con, a):
+    if paused(con):
+        sys.exit(f"refused: paused ({paused(con)['reason']})")
     due = due_followups(con, approved_only=False)
     if not due:
         return print("no follow-ups due")
@@ -340,8 +345,15 @@ def expire_leases(con):
 
 
 def paused(con):
+    """A pause, or an opt-out or reply given as a member-ID link that the owner has not matched to a person yet:
+    either stops every invitation and follow-up."""
     row = con.execute("SELECT until, reason FROM pause WHERE id = 1").fetchone()
-    return row if row and parse(row["until"]) > now() else None
+    if row and parse(row["until"]) > now():
+        return row
+    hold = con.execute("SELECT url, kind FROM holds LIMIT 1").fetchone()
+    if hold:
+        return {"until": "the owner runs resolve-hold", "reason": f"an unmatched {hold['kind']} from a member-ID link"}
+    return None
 
 
 def batch(con, a):
@@ -425,7 +437,7 @@ def pause_cmd(con, a):
     try:
         until = datetime.fromisoformat(a.until.strip().replace("Z", "+00:00"))
         until = (until if until.tzinfo else until.astimezone()).astimezone(timezone.utc)
-    except ValueError:
+    except (ValueError, OverflowError):
         until = None
     if not until or until <= now():
         until = now() + timedelta(days=7)
@@ -441,7 +453,10 @@ def stamp(con, urls, column, status, kind, only_from):
     missed = 0
     for u in urls:
         if re.search(r"/in/AC[a-zA-Z]AA", urllib.parse.unquote(str(u))):
-            print(f"{u}: NOT RECORDED. A member-ID link: open the profile and use its name link (/in/their-name).")
+            if kind == "replied":
+                hold(con, u, "reply")
+            print(f"{u}: a member-ID link. Recorded as a hold: all outreach stops until your owner runs resolve-hold "
+                  "with this person's name link.")
             missed += 1
             continue
         key = url_key(u)
@@ -457,13 +472,42 @@ def stamp(con, urls, column, status, kind, only_from):
     return 1 if missed else 0
 
 
+def hold(con, url, kind):
+    con.execute("INSERT OR REPLACE INTO holds VALUES (?, ?, ?)", (str(url).strip()[:300], kind, iso(now())))
+    log(con, "", "hold", kind)
+
+
+def resolve_hold(con, a):
+    """Owner: match a member-ID opt-out or reply to the person's name link, then outreach can resume."""
+    row = con.execute("SELECT * FROM holds WHERE url = ?", (a.id_url.strip()[:300],)).fetchone() or sys.exit("no such hold")
+    key = url_key(a.name_url)
+    if not key:
+        sys.exit("refused: give the person's name link (linkedin.com/in/their-name)")
+    print(f"Hold: {row['kind']} from {shown(row['url'])}\nMatch it to: {shown(a.name_url)}")
+    if not owner_approves(con, "this match"):
+        return 1
+    if row["kind"] == "opt-out":
+        con.execute("INSERT OR IGNORE INTO optouts VALUES (?, ?)", (key, iso(now())))
+        con.execute("UPDATE people SET status = 'opted_out', leased_at = NULL WHERE key = ?", (key,))
+    else:
+        con.execute("UPDATE people SET status = 'replied', replied_at = COALESCE(replied_at, ?) WHERE key = ?", (iso(now()), key))
+    con.execute("DELETE FROM holds WHERE url = ?", (row["url"],))
+    log(con, key, "hold_resolved", row["kind"])
+    print("matched; outreach can resume")
+
+
 def optout(con, a):
     bad = 0
     for u in a.urls:
         key = url_key(u)
+        if not key and url_key(u, allow_ids=True):
+            hold(con, u, "opt-out")
+            print(f"{u}: a member-ID link. Recorded as a hold: all outreach stops until your owner runs resolve-hold "
+                  "with this person's name link.")
+            bad += 1
+            continue
         if not key:
-            print(f"{u}: NOT RECORDED. Use the name link from their profile (linkedin.com/in/their-name), then run "
-                  "optout again. Until then, tell your owner: this person must not be contacted.")
+            print(f"{u}: NOT RECORDED. Not a LinkedIn profile link. Tell your owner: this person must not be contacted.")
             bad += 1
             continue
         con.execute("INSERT OR IGNORE INTO optouts VALUES (?, ?)", (key, iso(now())))
@@ -527,8 +571,8 @@ def followup_sent(con, a):
     if not due:
         sys.exit("refused: no approved follow-up is due for this person")
     r = con.execute("SELECT * FROM people WHERE key = ?", (key,)).fetchone()
-    if not fresh_check(r, f"followup{due[0]['stage']}"):
-        sys.exit("refused: no passing check-followup in the last 10 minutes")
+    if (r["checked"] or "").split("|")[0] != f"followup{due[0]['stage']}":
+        sys.exit("refused: no passing check-followup for this follow-up")
     con.execute("UPDATE people SET stage = stage + 1, last_sent_at = ?, followup_ok = NULL, checked = NULL WHERE key = ?", (iso(now()), key))
     log(con, key, "followup_sent", str(due[0]["stage"]))
     print(f"{key}: follow-up {due[0]['stage']} recorded")
@@ -605,6 +649,7 @@ def main(argv=None):
     sub.add_parser("withdrawn").add_argument("url")
     sub.add_parser("requeue").add_argument("url")
     sub.add_parser("report")
+    x = sub.add_parser("resolve-hold"); x.add_argument("id_url"); x.add_argument("name_url")
     a = ap.parse_args(argv)
     con = db()
     try:
@@ -613,6 +658,7 @@ def main(argv=None):
               "batch": batch, "check-note": check_note, "check-followup": check_followup, "mark": mark,
               "pause": pause_cmd, "optout": optout, "followups": followups, "followup-sent": followup_sent,
               "renewals": renewals, "withdrawn": withdrawn, "requeue": requeue, "report": report,
+              "resolve-hold": resolve_hold,
               "accepted": lambda c, a: stamp(c, a.urls, "accepted_at", "accepted", "accepted", ("invited", "check_by_hand")),
               "replied": lambda c, a: stamp(c, a.urls, "replied_at", "replied", "replied", ("invited", "accepted", "check_by_hand"))}[a.cmd]
         return fn(con, a) or 0

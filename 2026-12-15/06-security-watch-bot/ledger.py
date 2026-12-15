@@ -31,7 +31,7 @@ LEVELS = ["critical", "high", "medium", "low", "info"]
 NOW_LEVELS = {"critical", "high", "medium"}
 ROUTINE = re.compile(r"^[a-z0-9-]{1,40}$")
 SECRETISH = re.compile(r"sk-[A-Za-z0-9_-]{12,}|(sk|rk)_(live|test)_\w{8,}|gh[pousr]_\w{12,}|github_pat_\w{12,}|AKIA[0-9A-Z]{16}|"
-                       r"AIza[\w-]{20,}|xox[abprs]-[\w-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}|"
+                       r"AIza[\w-]{20,}|xox[abprs]-[\w-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[\w-]{10,300}\.[\w-]{10,600}\.[\w-]{5,300}|"
                        r"(?i:[a-z][a-z0-9+.-]*://[^\s/@]+:[^\s@]+@)|"
                        r"(?i:\b[a-z0-9_]*(api[_-]?key|secret|token|passw(or)?d)[a-z0-9_]*[\"']?\s*[:=]\s*[\"']?[^\s\"'#]{12,})")
 HIDDEN = re.compile(r"[\x00-\x1f\x7f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]")
@@ -86,13 +86,13 @@ def scrub(text, n=400, lines=False):
     t = str(text or "")
     if lines:
         return "\n".join(scrub(part, n) for part in t.split("\n"))[:n]
-    t = HIDDEN.sub("", t)  # a key split by a line break or a zero-width space is joined again, then hidden
+    t = HIDDEN.sub("", t[: n * 4])  # a key split by a line break or a zero-width space is joined again, then hidden
     return SECRETISH.sub("[hidden]", t)[:n]
 
 
 def clean_finding(f):
     fields = {x: scrub(f.get(x)) for x in ("title", "where", "fix")}
-    if SECRETISH.search(HIDDEN.sub("", "".join(str(f.get(x) or "") for x in ("title", "where", "fix")))):
+    if SECRETISH.search(HIDDEN.sub("", "".join(str(f.get(x) or "")[:1600] for x in ("title", "where", "fix")))):
         fields = {x: (v if not v else "[hidden: part of this looked like a key]") for x, v in fields.items()}
     return fields
 
@@ -132,7 +132,7 @@ def record(routine, findings, all_clear=False):
                     lines.append(f"[{f['severity'].upper()}] {c['title']}\n  where: {c['where']}\n  first step: {c['fix']}")
         seen = {f"{routine}:{f['key']}": f for f in tracked}
         mine = {k: v for k, v in state["open"].items() if v.get("routine") == routine}
-        if tracked or all_clear:
+        if (tracked or all_clear) and len(bad) == 0:  # a run with unreadable entries may still be reporting the open ones
             for k, v in mine.items():
                 if k not in seen:
                     v["missing"] = v.get("missing", 0) + 1
