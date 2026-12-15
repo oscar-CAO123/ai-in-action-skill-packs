@@ -44,8 +44,9 @@ How to check work properly before anyone relies on it: fresh checkers who never 
 looking for what is missing, rounds until a whole round finds nothing new, three ways to confirm anything you report,
 and an attacker last.
 
-### `repos-by-department.md`
-Twelve open-source projects worth knowing, one line each on what a business does with them.
+### `most-valuable-repos.md`
+The most valuable repos of the year: five open-source projects, one line each on what they do and how a business
+uses them.
 
 ## Install
 

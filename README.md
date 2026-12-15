@@ -21,7 +21,7 @@ folder and says what it supersedes, so anything you cloned keeps working.
 | **27 October 2026** | Security: check a skill or repo before you install it, with NVIDIA SkillSpector | [`2026-10-27/`](2026-10-27/) |
 | **3 November 2026** | The video editing stack with links to every tool, and voice quote: a working template that turns a voice note into a priced quote | [`2026-11-03/`](2026-11-03/) |
 | **17 November 2026** | Agent loops that check their own work, an email newsletter builder, four Grok Bot routines, and the content system update | [`2026-11-17/`](2026-11-17/) |
-| **15 December 2026** | Your own LinkedIn outbound bot, a call bridge for speed to lead, signal scraping, a security watch bot, the verification loop and an afternoon build for every department | [`2026-12-15/`](2026-12-15/) |
+| **15 December 2026** | Your own LinkedIn outbound bot, a call bridge for speed to lead, signal scraping, a security watch bot, the verification loop, an afternoon build for every department and the most valuable repos of the year | [`2026-12-15/`](2026-12-15/) |
 
 ## Install the current drop as a plugin
 

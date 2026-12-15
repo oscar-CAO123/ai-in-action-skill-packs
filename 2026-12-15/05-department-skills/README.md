@@ -27,4 +27,4 @@ to output/". Then swap the made-up files for your own exports.
 | Every department | A read-only security watch with phishing checks | `../06-security-watch-bot/` |
 | Every department | Check work properly before anyone relies on it | `../07-verification-loop/` |
 
-Open-source projects worth knowing for each department are in `../repos-by-department.md`.
+The most valuable open-source projects of the year are in `../most-valuable-repos.md`.
