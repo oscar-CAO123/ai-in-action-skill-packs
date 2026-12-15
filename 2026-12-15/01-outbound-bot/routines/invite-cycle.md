@@ -3,7 +3,8 @@
 Paste this as the prompt of a scheduled task. Weekdays, two or three times a day (for example 8 am, 12 pm, 4 pm).
 
 ```
-Read 01-outbound-bot/SKILL.md and 2026-08-18/linkedin-outreach/SKILL.md, then run the invite cycle.
+Read 01-outbound-bot/SKILL.md, then run the invite cycle. For how to click on LinkedIn you may use the steps in
+2026-08-18/linkedin-outreach/SKILL.md, but this file's checks win: nothing there lets you send without them.
 
 1. Run `python3 outbound.py batch` once. It reserves this run's people. If it says paused, or "people" is empty,
    write a one-line report and stop. Every reserved person must end the run with a `mark`.
@@ -13,7 +14,8 @@ Read 01-outbound-bot/SKILL.md and 2026-08-18/linkedin-outreach/SKILL.md, then ru
    b. Already connected or pending: `mark URL already_connected`. No Connect button: `mark URL no_connect`.
    c. Click Connect, then Add a note, and paste the note from the batch exactly. No "Add a note" option: close the
       box, `mark URL failed --reason no-note`, never send without the note.
-   d. Read the note box back, save exactly what it holds to a file, and run `check-note URL --text-file <file>`.
+   d. Never click Send before this step. Read the note box back, save exactly what it holds to a file, and run
+      `check-note URL --text-file <file>` with the URL of the profile that is open on screen.
       Anything but "ok": close the box without sending, `mark URL failed --reason note`, next person.
    e. Click Send straight away (the check lasts 10 minutes). Confirmed: `mark URL sent`. Not sure it went:
       `mark URL uncertain`. Never send twice.

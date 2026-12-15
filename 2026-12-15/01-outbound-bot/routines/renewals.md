@@ -7,9 +7,10 @@ person again only some weeks after you withdraw.
 Read 01-outbound-bot/SKILL.md, then run renewals.
 
 1. Run `python3 outbound.py renewals`.
-2. For each URL under "withdraw_if_still_pending": open My Network, Manage, Sent invitations, find that exact person,
-   and withdraw only if it still shows pending. Then run `withdrawn URL`. Not found, or not sure it is the same
-   person: leave it and say so.
+2. Send me the list under "withdraw_if_still_pending" and wait. Withdraw only the people I say yes to, by name, in
+   this run: open My Network, Manage, Sent invitations, find that exact person, and withdraw only if it still shows
+   pending. Then run `withdrawn URL`. Not found, or not sure it is the same person: leave it and say so. No answer
+   from me: withdraw nothing.
 3. For each URL under "may_invite_once_more_after_approval": run `requeue URL`. They go back to my approval list.
    Never invite anyone directly from here.
 4. A LinkedIn warning, limit, CAPTCHA or sign-in page: stop, `pause`, tell me.

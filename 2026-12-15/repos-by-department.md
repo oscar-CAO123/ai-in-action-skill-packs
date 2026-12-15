@@ -1,6 +1,6 @@
 # Repos by department
 
-Open-source projects from the 15 December call, checked on GitHub that day (stars rounded). Read the licence before
+Open-source projects from the 15 December call, each checked on GitHub that day (live, not archived, licence read). Read the licence before
 you build a business on one, and scan anything before you install it (see `2026-10-27/`).
 
 | Department | Repo | What a business uses it for |

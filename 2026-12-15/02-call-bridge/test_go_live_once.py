@@ -150,7 +150,7 @@ class GoLive(unittest.TestCase):
         self.assertIn("stopped", out)
 
     def test_stops_before_deploy_if_number_not_on_account(self):
-        self.numbers = ["+61299990000"]
+        self.numbers = ["+61491570737"]
         code, out = self.run_main()
         self.assertEqual(code, 2)
         self.assertEqual(len(self.calls), 2)

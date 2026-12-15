@@ -272,7 +272,10 @@ class Outbound(unittest.TestCase):
     def test_urls_with_hidden_or_id_forms_are_refused(self):
         self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/example-person-0002\u200b"))
         self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/ACoAAB12345"))
-        self.assertIsNotNone(self.o.url_key("https://www.linkedin.com/in/ACoAAB12345", allow_ids=True))
+        code, out = self.cli("optout", "https://www.linkedin.com/in/ACoAAB12345")
+        self.assertEqual(code, 1)
+        self.assertIn("NOT RECORDED", out)
+        self.assertEqual(self.cli("replied", "https://www.linkedin.com/in/ACoAAB12345")[0], 1)
 
     def test_templates_with_hidden_chars_or_odd_placeholders_refused(self):
         for text in ("Happy to connect.\u200b", "Hi {First_Name}", "Hi {first_name2}", "Hi {first-name"):
@@ -280,7 +283,17 @@ class Outbound(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=text):
                 self.cli("campaign-add", "--name", "x", "--note", str(Path(self.dir, "n.txt")))
 
+    def test_followups_have_a_daily_cap(self):
+        url = self.invite_and_accept()
+        Path(self.dir, "settings.json").write_text(json.dumps({"followups_per_day": 0}))
+        self.cli("approve-followups")
+        self.assertEqual(json.loads(self.cli("followups")[1]), [])
+        with self.assertRaises(SystemExit):
+            self.cli("followup-sent", url)
+
     def test_blank_looking_names_are_empty(self):
+        self.assertTrue(self.o.hidden_chars("Jane\ufe0f"))
+        self.assertIsNone(self.o.render("Hi {first_name}, x", {"first_name": "\ufe0f\u034f"}))
         for blank in ("\u3164", "\u2800", "\u200b"):
             self.assertIsNone(self.o.render("Hi {first_name}, x", {"first_name": blank}), repr(blank))
 

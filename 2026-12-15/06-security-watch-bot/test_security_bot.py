@@ -77,6 +77,20 @@ class Discovery(unittest.TestCase):
         self.assertEqual(discover.discover(self.ws, [{"app": "mail", "scopes": ["read", "send"]}])["can_act"], ["mail: send"])
 
 
+    def test_round_two_discovery(self):
+        (self.ws / "website" / ".git" / "config").write_text('[remote "o"]\n\turl = https://git.example/x.git?private_tok' 'en=AbCdEf123456789012\n')
+        (self.ws / ".pgpass").write_text("db:5432:*:u:pw")
+        (self.ws / "secrets").mkdir()
+        (self.ws / "secrets" / "keys.txt").write_text("x")
+        os.mkfifo(self.ws / "pipe")
+        inv = discover.discover(self.ws)
+        everything = json.dumps(inv)
+        self.assertNotIn("AbCdEf123456789012", everything)
+        self.assertIn(".pgpass", inv["secret_files"])
+        self.assertTrue(any(s.startswith("secrets/") for s in inv["secret_files"]))
+        self.assertTrue(any("pipe" in u for u in inv["unreadable"]))
+
+
 class Phishing(unittest.TestCase):
     def score(self, name):
         return phish_check.check((MAIL / name).read_bytes(), ["brightside-plumbing.example"], KNOWN)
@@ -121,6 +135,15 @@ class Phishing(unittest.TestCase):
         r = phish_check.check(raw.encode(), [], KNOWN)
         self.assertTrue(any("invoice.exe" in x for x in r["reasons"]))
 
+    def test_round_two_phishing(self):
+        h = "From: a@greenleaf-supplies.example\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: x"
+        self.assertNotEqual(self.mail(h, "Log in at https://harbourbank.example.attacker.test/login")["level"], "low")
+        self.assertNotEqual(self.mail(h, "Our bank details have changed, please update them.")["level"], "low")
+        self.assertNotEqual(self.mail(h, "HTTPS://harbourbnk.example/")["level"], "low")
+        billing = ("From: Greenleaf Supplies via Billing <invoices@billing-service.example>\nReply-To: accounts@greenleaf-supplies.example\n"
+                   "Authentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice")
+        self.assertEqual(self.mail(billing, "Invoice attached.")["level"], "low")
+
     def test_no_false_alarms_on_normal_mail(self):
         h = "From: Potato Co <accounts@potato.example>\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
         r = self.mail(h, "Invoice attached. Our BSB is 000-000, same as always.")
@@ -164,6 +187,7 @@ class Ledger(unittest.TestCase):
         self.assertIn("[HIGH] A", first)
         self.assertNotIn("B", first)  # low waits for the summary
         self.assertEqual(self.say(self.l.record, "r", [self.f("a", "high", "A"), self.f("b", "low", "B")]).strip(), "nothing to send")
+        self.assertNotIn("CLEARED", self.say(self.l.record, "r", [self.f("b", "low", "B")]))  # one missed run is not fixed
         self.assertIn("[CLEARED] A", self.say(self.l.record, "r", [self.f("b", "low", "B")]))
         self.assertIn("low: B", self.say(self.l.summary))
 
@@ -190,9 +214,11 @@ class Ledger(unittest.TestCase):
         for bad in ([{"key": "", "severity": "high"}], [{"key": "a", "severity": "panic"}], None,
                     [{"key": "exposed-" + "sk-" + "A" * 30, "severity": "high"}]):
             self.say(self.l.record, "r", bad)
+        for _ in range(2):
+            self.say(self.l.record, "r", "not a list")
         self.assertIn("[BLIND] r", self.say(self.l.record, "r", "not a list"))
-        with self.assertRaises(SystemExit):
-            self.l.record("code:secret", [])
+        self.say(self.l.record, "code:secret", [])
+        self.assertIn("unnamed-routine", Path(self.tmp, "state.json").read_text())
 
     def test_empty_list_clears_nothing_unless_all_clear(self):
         self.say(self.l.record, "r", [self.f("a", "high", "A")])
@@ -206,6 +232,15 @@ class Ledger(unittest.TestCase):
         self.assertNotIn("m1", out)
         self.assertNotIn("CLEARED", out)
         self.assertNotIn("m1", self.say(self.l.record, "inbox", [e]))
+
+    def test_split_key_with_hidden_characters_is_hidden(self):
+        f = {"key": "k", "severity": "high", "title": "sk-ABCDEFGH" + "\u200b" + "IJKLMNOPQRSTUVWX", "where": "w", "fix": "x"}
+        self.assertNotIn("IJKLMNOPQRSTUVWX", self.say(self.l.record, "r", [f]))
+
+    def test_partial_bad_batch_keeps_the_good(self):
+        out = self.say(self.l.record, "r", [self.f("ok", "critical", "Real problem"), {"key": "", "severity": "high"}])
+        self.assertIn("[CRITICAL] Real problem", out)
+        self.assertIn("[CHECK]", out)
 
     def test_flapping_does_not_realert(self):
         self.say(self.l.record, "r", [self.f("a", "medium", "A")])

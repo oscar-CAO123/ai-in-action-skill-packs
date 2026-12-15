@@ -35,6 +35,10 @@ The page says "Offline demo: nothing dials" until you turn live calls on. It ans
 
 ## Set it up in one run (recommended)
 
+If an agent is doing this for you: it runs the offline steps freely, but never runs `go_live_once.py`,
+`live_test_call.py` or anything with `BRIDGE_LIVE=1` until you have said yes to that exact call, with the two phone
+numbers and the cost in front of you. Each one places a real, paid call.
+
 `go_live_once.py` does the Twilio side for you and stops at the first problem:
 1. checks the account is active and the number is yours,
 2. creates the Function service, sets `TWILIO_NUMBER` and deploys `press1.js` as Protected (a rerun reuses it),

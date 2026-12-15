@@ -1,4 +1,4 @@
-From: Greenleaf Supplies <greenleaf.accounts@gmail.com>
+From: Greenleaf Supplies <greenleaf.accounts@freemail.example>
 To: owner@brightside-plumbing.example
 Subject: Updated bank details for invoice payments
 Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass

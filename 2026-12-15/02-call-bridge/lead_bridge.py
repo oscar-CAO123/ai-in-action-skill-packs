@@ -141,6 +141,7 @@ def new_lead(fields):
 
 STEPS = ["Lead received", "Ringing you", "You answered", "You pressed 1", "Ringing the lead", "Connected", "Call ended"]
 ENDED = {"completed", "busy", "no-answer", "failed", "canceled"}
+RATE_PER_MIN = 0.075  # Twilio AU, calls to mobiles, per leg per started minute (pricing page, October 2026)
 SIM = [(0.0, 0), (0.8, 1), (3.0, 2), (6.0, 3), (6.5, 4), (9.0, 5), (20.0, 6)]  # offline: seconds -> step reached
 
 
@@ -180,6 +181,9 @@ def read_steps(owner, kids):
     legs = [owner] + ([kid] if kid else [])
     if out["finished"] and all(l and l.get("price") is not None for l in legs):
         out["cost"] = f"US${sum(abs(float(l['price'])) for l in legs):.2f}"
+    elif out["finished"]:  # Twilio can take 10+ minutes to price a call: estimate from the real call lengths
+        mins = sum(-(-int((l or {}).get("duration") or 0) // 60) for l in legs)
+        out["cost"] = f"about US${mins * RATE_PER_MIN:.2f}"
     return out
 
 

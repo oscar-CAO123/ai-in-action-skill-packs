@@ -24,7 +24,9 @@ import sys
 from pathlib import Path
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".cache"}
-SECRET_NAMES = re.compile(r"(?i)(^\.env$|^\.env\.(?!example$|sample$|template$).+|^(?!.*\.example$).+\.env$|\.pem$|\.p12$|\.pfx$|"
+SECRET_DIRS = {"secrets", ".secrets", "private", ".ssh", ".gnupg", ".aws", ".kube"}
+SECRET_NAMES = re.compile(r"(?i)(^\.pgpass$|^\.htpasswd$|^secrets?\.(ya?ml|json|toml|txt)$|^kubeconfig$|\.p8$|\.tfstate(\.backup)?$|"
+                          r"^credentials?(\..*)?$|.*token.*\.txt$|.*password.*\.txt$|^\.env$|^\.env\.(?!example$|sample$|template$).+|^(?!.*\.example$).+\.env$|\.pem$|\.p12$|\.pfx$|"
                           r"\.key$|^id_(rsa|ed25519|ecdsa|dsa)$|credentials.*\.json$|service[-_]?account.*\.json$|"
                           r"\.keystore$|^\.npmrc$|^\.pypirc$|^\.netrc$|^\.git-credentials$)")
 SECRET_SHAPES = {
@@ -38,6 +40,7 @@ SECRET_SHAPES = {
     "Web token": r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}",
     "Password in a URL": r"[a-z][a-z0-9+.-]*://[^\s/@]+:[^\s@]+@",
     "Assigned secret": r"(?i)(api[_-]?key|secret|token|passw(or)?d)[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']",
+    "Assigned secret (unquoted)": r"(?i)\b[a-z0-9_]*(api[_-]?key|secret|token|passw(or)?d)[a-z0-9_]*\s*[:=]\s*[^\s\"'#]{12,}",
 }
 ANY_SECRET = re.compile("|".join(f"(?:{p})" for p in SECRET_SHAPES.values()))
 AGENT_FILES = re.compile(r"(?i)(^SKILL\.md$|^CLAUDE\.md$|^AGENTS\.md$|^GEMINI\.md$|plugin\.json$|marketplace\.json$|^\.?mcp\.json$|"
@@ -48,15 +51,20 @@ MAX_BYTES = 1_000_000
 
 
 def mask(text):
-    """Anything printed: credentials in URLs removed, secret-shaped text hidden."""
+    """Anything printed: credentials in URLs removed, secret-looking query values removed, secret-shaped text hidden."""
     t = re.sub(r"(?i)([a-z][a-z0-9+.-]*://)[^\s]*@", r"\1", str(text))
+    t = re.sub(r"(?i)([?&;][^=&\s]*(token|key|secret|pass|auth|sig)[^=&\s]*=)[^&\s#]*", r"\1[hidden]", t)
     return ANY_SECRET.sub("[hidden]", t)
 
 
 def read_small(p):
+    if not p.is_file():
+        raise ValueError("not a regular file")
     if p.stat().st_size > MAX_BYTES:
         raise ValueError("over 1 MB")
     raw = p.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
     if b"\x00" in raw[:8000]:
         raise ValueError("binary")
     return raw.decode("utf-8", errors="replace")
@@ -88,7 +96,7 @@ def packages(path, text):
     elif path.name == "requirements.txt":
         names += [f"pypi:{ln.strip()}" for ln in text.splitlines() if ln.strip() and not ln.strip().startswith(("#", "-"))]
     elif path.name == "pyproject.toml":
-        names += [f"pypi:{d}" for d in re.findall(r'^\s*"([A-Za-z0-9_.\-\[\]]+[^"]*)",?\s*$', text, re.M)]
+        names += [f"pypi:{d[:120]}" for d in re.findall(r'(?m)^\s*"([A-Za-z0-9][^"\n]{0,200})",?\s*$', text)]
     return [mask(n) for n in names]
 
 
@@ -96,8 +104,9 @@ def discover(root, connectors=None):
     root = Path(root).resolve()
     conns = [c for c in (connectors or []) if isinstance(c, dict)]
     inv = {"workspace": mask(root.name), "connectors": conns,
-           "can_act": [f"{mask(c.get('app'))}: {', '.join(s for s in c.get('scopes', []) if str(s).lower() not in READ_ONLY_SCOPES)}"
-                       for c in conns if any(str(s).lower() not in READ_ONLY_SCOPES for s in c.get("scopes", []))],
+           "can_act": [f"{mask(c.get('app'))}: " + (', '.join(str(s) for s in c.get('scopes') if str(s).lower() not in READ_ONLY_SCOPES)
+                                                       if c.get('scopes') else "scopes unknown, treat as able to act")
+                       for c in conns if not c.get("scopes") or any(str(s).lower() not in READ_ONLY_SCOPES for s in c.get("scopes", []))],
            "repos": [], "secret_files": [], "secret_shapes": [], "stack": [], "agent_files": [], "schedules": [],
            "unreadable": []}
     for folder, dirs, files in os.walk(root, followlinks=False):
@@ -107,7 +116,11 @@ def discover(root, connectors=None):
             inv["repos"].append({**git_info(here), "path": mask(here.relative_to(root)) or "."})
         elif git.is_symlink():
             inv["unreadable"].append(f"{mask(git.relative_to(root))}: a link to somewhere else, not followed")
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (here / d).is_symlink()]
+        elif git.is_file():
+            inv["repos"].append({"path": mask(here.relative_to(root)) or ".", "remotes": [], "branch": "a linked worktree, not followed"})
+        for d in [d for d in dirs if d.lower() in SECRET_DIRS]:
+            inv["secret_files"].append(mask((here / d).relative_to(root)) + "/ (a secrets folder, not opened)")
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d.lower() not in SECRET_DIRS and not (here / d).is_symlink()]
         for name in files:
             p = here / name
             rel = mask(p.relative_to(root))
@@ -123,8 +136,7 @@ def discover(root, connectors=None):
             try:
                 text = read_small(p)
             except ValueError as e:
-                if str(e) == "over 1 MB":
-                    inv["unreadable"].append(f"{rel}: over 1 MB, not scanned")
+                inv["unreadable"].append(f"{rel}: {e}, not scanned")
                 continue
             except OSError:
                 inv["unreadable"].append(f"{rel}: cannot be read")
@@ -172,6 +184,9 @@ def main(argv=None):
     conn = json.loads(Path(a.connectors).read_text()) if a.connectors else []
     inv = discover(a.workspace, conn if isinstance(conn, list) else [])
     out = Path(a.out)
+    steps = [out] + ([p for p in out.parents if p != Path(".")] if not out.is_absolute() else [])
+    if any(p.is_symlink() for p in steps):
+        sys.exit("refused: the output folder is a link to somewhere else")
     out.mkdir(parents=True, exist_ok=True)
     (out / "inventory.json").write_text(json.dumps(inv, indent=1))
     (out / "inventory.md").write_text(markdown(inv))

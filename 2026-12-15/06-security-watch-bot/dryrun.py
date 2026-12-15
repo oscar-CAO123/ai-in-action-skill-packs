@@ -65,8 +65,10 @@ def main():
         (tmp / "f1.json").write_text(json.dumps(first))
         (tmp / "f2.json").write_text(json.dumps(first[1:]))
         print("\n3. Routine run 1, what you are sent:\n" + run("ledger.py", "record", "code-and-secrets", str(tmp / "f1.json"), env=env))
-        print("\n4. Routine run 2 (key revoked), what you are sent:\n" + run("ledger.py", "record", "code-and-secrets", str(tmp / "f2.json"), env=env))
-        print("\n5. Daily summary:\n" + run("ledger.py", "summary", env=env))
+        print("\n4. Routine run 2 (key revoked), what you are sent:\n" + run("ledger.py", "record", "code-and-secrets", str(tmp / "f2.json"), env=env)
+              + "\n   (one clean run could be a missed check, so the ledger waits for a second)")
+        print("\n5. Routine run 3, still gone, what you are sent:\n" + run("ledger.py", "record", "code-and-secrets", str(tmp / "f2.json"), env=env))
+        print("\n6. Daily summary:\n" + run("ledger.py", "summary", env=env))
     finally:
         shutil.rmtree(tmp)
 

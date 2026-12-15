@@ -25,16 +25,23 @@ MAX_BODY = 200_000
 URGENT = re.compile(r"(?i)\b(urgent|immediately|within 24 hours|account (will be )?(suspended|closed|locked)|verify your "
                     r"(account|identity)|unusual (sign-?in|activity)|payment (failed|declined)|"
                     r"update (your )?(bank|payment) details|gift cards?|wire transfer|confidential request)\b")
-BANK_CHANGE = re.compile(r"(?i)\b(new|updated|changed?|change (of|to)( our)?|different)\s+(bank|banking|account|payment)\s+"
-                         r"(details|number|account)|\b(we|our company) (have|has) (changed|moved|switched) banks?\b")
-RISKY_ATTACH = re.compile(r"(?i)\.(exe|scr|js|jse|vbs|vbe|wsf|wsh|hta|msi|msix|bat|cmd|ps1|pif|com|cpl|jar|iso|img|vhdx?|"
-                          r"html?|svg|url|lnk|one|docm|xlsm|pptm|xll|reg)$")
+BANK_CHANGE = re.compile(r"(?i)\b(new|updated|changed?|change (of|to)( our)?|different)\s+(bank|banking|account|payment|remittance)\s+"
+                         r"(details|number|account|info(rmation)?)|\b(we|our company) (have|has) (changed|moved|switched) banks?\b|"
+                         r"\b(bank|banking|account|payment|remittance) (details|information) (have|has) (been )?(changed|updated)|"
+                         r"\b(have|has) (updated|changed) (our|their|the) (bank|banking|account|payment|remittance) (details|information)|"
+                         r"\bnew (BSB|IBAN|SWIFT|sort code)\b")
+RISKY_ATTACH = re.compile(r"(?i)\.(exe|scr|js|jse|vbs|vbe|wsf|wsh|hta|msi|msix|appx|bat|cmd|ps1|pif|com|cpl|dll|jar|jnlp|sct|"
+                          r"chm|application|iso|img|vhdx?|html?|svg|url|lnk|one|docm|xlsm|xlsb|xlam|pptm|xll|reg)$")
 ARCHIVE = re.compile(r"(?i)\.(zip|7z|rar|gz|tgz|cab)$")
 BAD_SCHEMES = ("javascript", "data", "vbscript", "file")
 FREEMAIL = {"gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com", "aol.com",
-            "live.com", "gmx.com", "mail.com", "yandex.com", "zoho.com"}
+            "live.com", "gmx.com", "mail.com", "yandex.com", "zoho.com",
+            "freemail.example"}  # the last one stands in for a free mail service in the examples and tests
 CONFUSABLE = str.maketrans({"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j",
                             "ѕ": "s", "ԁ": "d", "ɡ": "g", "ο": "o", "α": "a", "ν": "v", "τ": "t", "ı": "i",
+                            "һ": "h", "к": "k", "м": "m", "н": "h", "т": "t", "в": "b", "ѡ": "w", "ԛ": "q", "ԝ": "w",
+                            "Η": "h", "Κ": "k", "Μ": "m", "Ν": "n", "Ρ": "p", "Τ": "t", "Χ": "x", "Υ": "y", "Ζ": "z",
+                            "Β": "b", "Ε": "e", "Ι": "i", "Α": "a", "Ο": "o",
                             "0": "o", "1": "l", "3": "e", "5": "s", "@": "a"})
 DOMAIN_IN_TEXT = re.compile(r"(?i)\b((?:[a-z0-9¡-￿-]+\.)+[a-z¡-￿]{2,})\b")
 
@@ -111,6 +118,8 @@ def lookalike(dom, trusted):
         tb, tl, bl = base(t), label(t), label(dom)
         if b == tb:
             continue
+        if f".{tb}." in f".{dom}." :
+            return t  # the trusted name sits inside someone else's domain (yourbank.example.attacker.test)
         if skeleton(bl) == skeleton(tl):
             return t
         if len(tl) >= 5 and (one_edit(bl, tl) or tl in bl.split("-") or (tl in bl and len(bl) - len(tl) <= 8)):
@@ -120,8 +129,8 @@ def lookalike(dom, trusted):
 
 def host_of(href):
     try:
-        parts = urllib.parse.urlsplit(href.strip())
-        return parts.scheme.lower(), (parts.hostname or "").lower().strip(".")
+        parts = urllib.parse.urlsplit(re.sub(r"^[\x00-\x20]+", "", href).strip())
+        return parts.scheme.lower(), urllib.parse.unquote(parts.hostname or "").lower().strip(".")
     except ValueError:
         return "", ""
 
@@ -136,25 +145,40 @@ def is_ip(host):
 
 
 def body_parts(msg):
-    texts, html_parts, files = [], [], []
+    """Text, HTML, attachment names, and whether anything was too big to read in full."""
+    texts, html_parts, files, cut = [], [], [], False
     for part in msg.walk():
         fn = part.get_filename()
+        kind = part.get_content_maintype()
         if fn:
             files.append(fn)
-            continue
-        if part.get_content_maintype() == "text":
+        elif kind not in ("text", "multipart", "message", "image"):
+            files.append(f"(unnamed {part.get_content_type()})")
+        if kind == "text":
             try:
                 content = part.get_content()
             except (LookupError, ValueError, AttributeError):
                 payload = part.get_payload(decode=True) or b""
                 content = payload.decode(errors="replace")
+            cut = cut or len(content) > MAX_BODY
             (html_parts if part.get_content_subtype() == "html" else texts).append(content[:MAX_BODY])
-    return "\n".join(texts)[:MAX_BODY], "\n".join(html_parts)[:MAX_BODY], files
+    t, h = "\n".join(texts), "\n".join(html_parts)
+    cut = cut or len(t) > MAX_BODY or len(h) > MAX_BODY
+    return t[:MAX_BODY], h[:MAX_BODY], files, cut
 
 
 def check(raw, my_domains, known):
+    try:
+        return _check(raw, my_domains, known)
+    except (RecursionError, Exception) as e:
+        return {"subject_untrusted": "", "from": "", "score": 40, "level": "check",
+                "reasons": [f"could not be read in full ({type(e).__name__}): not fully checked, look at it yourself"]}
+
+
+def _check(raw, my_domains, known):
     msg = email.message_from_bytes(raw[: MAX_BODY * 5], policy=email.policy.default)
     reasons, score = [], 0
+    too_big = len(raw) > MAX_BODY * 5
 
     def add(points, why):
         nonlocal score
@@ -169,7 +193,9 @@ def check(raw, my_domains, known):
     from_dom = domain_of(addr)
     reply = [domain_of(a) for _, a in getaddresses([str(x) for x in msg.get_all("Reply-To") or []])]
     trusted = {d for d in set(my_domains) | set(known) if d}
-    text, html_body, files = body_parts(msg)
+    text, html_body, files, cut = body_parts(msg)
+    if too_big or cut:
+        add(20, "the message is too large to check in full: not fully checked")
     subject = re.sub(r"[\x00-\x1f\x7f]", " ", str(msg.get("Subject", "")))[:120]
 
     auths = " ".join(str(h).lower() for h in msg.get_all("Authentication-Results") or [])
@@ -179,7 +205,7 @@ def check(raw, my_domains, known):
         if re.search(rf"\b{mech}=(fail|softfail|permerror)", auths):
             add(25, f"{mech.upper()} failed: the sender's domain did not vouch for this message")
     for r in reply:
-        if r and base(r) != base(from_dom):
+        if r and base(r) != base(from_dom) and base(r) not in {base(t) for t in trusted}:
             add(20, f"replies go to {r}, not the sender's {from_dom}")
     hit = lookalike(from_dom, trusted)
     if hit:
@@ -188,6 +214,8 @@ def check(raw, my_domains, known):
     squashed = re.sub(r"[^a-z0-9]", "", skeleton(name))
     for t in trusted:
         brand = skeleton(label(t))
+        if any(base(r) == base(t) for r in reply if r):
+            continue  # a billing service sending on behalf of someone you deal with, replies going to them
         if len(brand) >= 4 and (brand in name_words or (len(brand) >= 6 and brand in squashed)) and base(from_dom) != base(t):
             add(30, f"display name looks like {label(t)} but the address is at {from_dom}")
             break
@@ -195,16 +223,19 @@ def check(raw, my_domains, known):
         add(15, f"a business request from a free email account ({from_dom})")
 
     found = []
-    for piece in re.split(r"(?i)(?=<a[\s>])", html_body)[:2000]:  # one small parse per link keeps big emails quick
+    pieces = re.split(r"(?i)(?=<a[\s>])", html_body)
+    for piece in pieces[:5000]:  # one small parse per link keeps big emails quick
         parser = Links()
         try:
-            parser.feed(piece[:4000])
+            parser.feed(piece[:20000])
             parser.close()
         except Exception:
             add(10, "the message's HTML could not be read cleanly")
         found += parser.found
-    anchors = found + [("", u) for u in re.findall(r"https?://[^\s\"'<>]+", text)]
-    for shown, href in anchors[:500]:
+    anchors = found + [("", u) for u in re.findall(r"(?i)https?://[^\s\"'<>]+", text)]
+    if len(anchors) > 5000 or len(pieces) > 5000:
+        add(20, "more links than can be checked: not fully checked")
+    for shown, href in anchors[:5000]:
         scheme, host = host_of(href)
         if scheme in BAD_SCHEMES:
             add(30, f"a link runs {scheme}: instead of opening a web page")
@@ -221,7 +252,7 @@ def check(raw, my_domains, known):
     if URGENT.search(text + " " + html_body + " " + subject):
         add(10, "pressure language (urgent, suspended, verify, gift cards)")
     if BANK_CHANGE.search(text + " " + html_body + " " + subject):
-        add(30, "asks you to change bank or payment details: confirm by phone on a number you already have")
+        add(50, "asks you to change bank or payment details: confirm by phone on a number you already have")
     for fn in files:
         clean = str(fn).strip().rstrip(". ")
         if RISKY_ATTACH.search(clean):
@@ -243,7 +274,9 @@ def main(argv=None):
     mine = [d.strip().lower() for d in a.my_domains.split(",") if d.strip()]
     known = [ln.strip().lower() for ln in Path(a.known).read_text().splitlines() if ln.strip() and not ln.startswith("#")] if a.known else []
     for m in a.messages:
-        print(json.dumps({"file": Path(m).name, **check(Path(m).read_bytes(), mine, known)}))
+        with open(m, "rb") as fh:
+            raw = fh.read(MAX_BODY * 5 + 1)
+        print(json.dumps({"file": Path(m).name, **check(raw, mine, known)}))
     return 0
 
 

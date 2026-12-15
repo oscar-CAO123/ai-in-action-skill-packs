@@ -17,7 +17,7 @@ python3 -m unittest -v test_security_bot
 
 `dryrun.py` builds a made-up plumbing business's workspace, runs discovery, scores three example emails (a normal
 invoice, a look-alike bank, a "we changed banks" request), and plays two runs of a routine through the ledger: you see
-a key leak reported, then cleared.
+a key leak reported, then cleared once two runs in a row no longer find it.
 
 ## Set up (the agent follows these steps)
 
@@ -67,3 +67,11 @@ by planting a harmless bad example once, not only that it stays quiet.
 - Keys only from environment variables your password manager fills for the run; never in a file. Alerts never carry a
   key or code (the ledger hides anything secret-shaped).
 - Name the source, never accuse: "a sign-in from a new country", not "you are being hacked". Check before alarming.
+
+## Limits, plainly
+
+- `phish_check.py` sorts mail by known warning signs. It will miss tricks it has no rule for and it is not a spam
+  filter: keep your mail provider's filtering on, and treat "low" as "no known signs", not "safe".
+- Discovery finds secrets by name and by shape. A key it has no pattern for, or one built up in code, is not found.
+- The ledger is only as good as what the routines report: each run must report everything still wrong, and call
+  `blind` when a source fails, or a fixed-looking problem may simply not have been checked.

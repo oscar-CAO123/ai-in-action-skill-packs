@@ -32,7 +32,8 @@ Before each click the agent runs `check-note` or `check-followup` on what is act
 but "ok" is not sent, and a send cannot be recorded without a passing check in the last 10 minutes. The check trusts
 what the agent reads back from the page, so it catches a wrong or edited message, not an agent that lies about it. The PIN stops a scheduled agent approving its own work, by accident or because a web page told it
 to. It cannot stop an agent with free run of your computer from editing the database, so in your agent's settings deny
-it `approve-*`, `set-pin` and any direct access to the state folder. A rule in a file can be ignored. A permission the
+it `approve-*`, `set-pin` and any direct access to the state folder. Run `set-pin` yourself before anything else: if
+it asks for an old PIN the first time you run it, someone else set one, so delete the state folder and start again. A rule in a file can be ignored. A permission the
 agent does not have cannot be used.
 
 ## Set up (about an hour)
@@ -60,6 +61,7 @@ agent does not have cannot be used.
    week, follow-ups at least 6 hours apart) cannot be raised from settings. People reserved by a run and possibly-sent
    invitations count against the caps. LinkedIn does not publish its limits and they differ by account: go lower if
    you have ever had a warning.
+   Follow-ups are capped too: 20 a day by default (`followups_per_day`, never above 40).
 9. **Run each routine by hand once and watch it.** Then schedule them (Codex automations, cron, launchd or Task
    Scheduler), each with its prompt file from `routines/`.
 
@@ -70,11 +72,10 @@ agent does not have cannot be used.
 | `routines/invite-cycle.md` | Weekdays, 2 or 3 times a day | Sends today's approved invitations inside the caps |
 | `routines/follow-ups.md` | Twice a day | Records who accepted, sends follow-ups you approved |
 | `routines/replies.md` | Every 2 hours, working hours | Drafts a reply to every new message for you to send |
-| `routines/renewals.md` | Once a week | Withdraws invitations pending over 14 days; lists who may be asked once more |
+| `routines/renewals.md` | Once a week | Lists invitations pending over 14 days and withdraws the ones you approve; lists who may be asked once more |
 | `routines/watcher.md` | Every 4 hours | Reads the other routines' reports and proposes fixes. Changes nothing |
 
-Renewals withdraw old pending invitations without asking you first. A withdrawal sends nothing to anyone. If you
-would rather do it yourself, do not schedule that routine and run it by hand.
+Renewals list old pending invitations and withdraw only the ones you say yes to in that run.
 
 ## Stops (any routine, any time)
 

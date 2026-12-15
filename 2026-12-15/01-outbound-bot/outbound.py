@@ -53,12 +53,13 @@ DEFAULTS = {
     "per_run": 10,          # invitations in any 2-hour window (one scheduled run)
     "per_day": 20,          # invitations in one calendar day on this computer's clock
     "per_week": 80,         # invitations in the last 7 days (LinkedIn does not publish its limit; stay well under it)
+    "followups_per_day": 20,  # follow-up messages in one calendar day
     "note_max_chars": 200,  # LinkedIn's note limit is 200 or 300 characters depending on the account
     "followup_gaps_hours": [6, 48, 72],  # after acceptance, then after each follow-up
     "withdraw_after_days": 14,
     "reinvite_after_days": 21,
 }
-CEILING = {"per_run": 20, "per_day": 40, "per_week": 100, "note_max_chars": 300}  # settings.json can never go above
+CEILING = {"per_run": 20, "per_day": 40, "per_week": 100, "note_max_chars": 300, "followups_per_day": 40}  # settings.json can never go above
 FLOOR = {"withdraw_after_days": 7, "reinvite_after_days": 21}
 MIN_GAP_HOURS = 6
 RUN_WINDOW = timedelta(hours=2)
@@ -66,7 +67,8 @@ LEASE_LIMIT = timedelta(hours=6)  # a reserved person not marked within this goe
 STATUSES = {"sent", "no_connect", "already_connected", "failed", "uncertain"}
 HOME = Path(os.environ.get("OUTBOUND_HOME", "~/outbound-bot-state")).expanduser()
 INVISIBLE = {"Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp"}
-BLANK_LOOKING = set("\u3164\u115f\u1160\uffa0\u2800")  # letters and symbols that print as nothing
+BLANK_LOOKING = set("\u3164\u115f\u1160\uffa0\u2800\u034f\u17b4\u17b5\u180b\u180c\u180d\u180e\u180f") | \
+    {chr(c) for c in range(0xFE00, 0xFE10)} | {chr(c) for c in range(0xE0100, 0xE01F0)}  # print as nothing
 
 
 def now():
@@ -391,6 +393,7 @@ def check_note(con, a):
     text = given_text(a)
     r = con.execute("SELECT * FROM people WHERE key = ?", (key,)).fetchone() if key else None
     ok = (bool(r) and r["status"] == "leased" and not hidden_chars(text) and r["approved_hash"] == digest(text)
+          and len(text.strip()) <= settings()["note_max_chars"]
           and not opted(con, key) and not paused(con))
     if ok:
         con.execute("UPDATE people SET checked = ? WHERE key = ?", (f"invite|{digest(text)}|{iso(now())}", key))
@@ -435,7 +438,12 @@ def pause_cmd(con, a):
 
 
 def stamp(con, urls, column, status, kind, only_from):
+    missed = 0
     for u in urls:
+        if re.search(r"/in/AC[a-zA-Z]AA", urllib.parse.unquote(str(u))):
+            print(f"{u}: NOT RECORDED. A member-ID link: open the profile and use its name link (/in/their-name).")
+            missed += 1
+            continue
         key = url_key(u)
         marks = ",".join("?" * len(only_from))
         if key and not opted(con, key) and con.execute(
@@ -445,14 +453,17 @@ def stamp(con, urls, column, status, kind, only_from):
             print(f"{key}: {status}")
         else:
             print(f"{u}: not changed (not in the list, opted out, or not at that step)")
+            missed += 1
+    return 1 if missed else 0
 
 
 def optout(con, a):
     bad = 0
     for u in a.urls:
-        key = url_key(u, allow_ids=True)
+        key = url_key(u)
         if not key:
-            print(f"{u}: NOT RECORDED. Not a LinkedIn profile URL. Record it by hand.")
+            print(f"{u}: NOT RECORDED. Use the name link from their profile (linkedin.com/in/their-name), then run "
+                  "optout again. Until then, tell your owner: this person must not be contacted.")
             bad += 1
             continue
         con.execute("INSERT OR IGNORE INTO optouts VALUES (?, ?)", (key, iso(now())))
@@ -485,15 +496,21 @@ def due_followups(con, approved_only=True):
     return out
 
 
+def followup_room(con):
+    sent = con.execute("SELECT COUNT(*) FROM events WHERE kind = 'followup_sent' AND at >= ?", (iso(today()),)).fetchone()[0]
+    return max(settings()["followups_per_day"] - sent, 0)
+
+
 def followups(con, a):
-    print(json.dumps([] if paused(con) else [{k: v for k, v in d.items() if k != "key"} for d in due_followups(con)], indent=1))
+    due = [] if paused(con) else due_followups(con)[:followup_room(con)]
+    print(json.dumps([{k: v for k, v in d.items() if k != "key"} for d in due], indent=1))
 
 
 def check_followup(con, a):
     key = url_key(a.url)
     text = given_text(a)
     due = [d for d in due_followups(con) if d["key"] == key and digest(d["text"]) == digest(text)]
-    ok = bool(key) and not paused(con) and not hidden_chars(text) and bool(due)
+    ok = bool(key) and not paused(con) and not hidden_chars(text) and bool(due) and followup_room(con) > 0
     if ok:
         con.execute("UPDATE people SET checked = ? WHERE key = ?", (f"followup{due[0]['stage']}|{digest(text)}|{iso(now())}", key))
     print("ok" if ok else "hold: not due, not approved, not the approved text, hidden characters, opted out, or paused")
@@ -503,6 +520,8 @@ def check_followup(con, a):
 def followup_sent(con, a):
     if paused(con):
         sys.exit("refused: paused")
+    if not followup_room(con):
+        sys.exit("refused: today's follow-up cap is reached")
     key = url_key(a.url)
     due = [d for d in due_followups(con) if d["key"] == key]
     if not due:
