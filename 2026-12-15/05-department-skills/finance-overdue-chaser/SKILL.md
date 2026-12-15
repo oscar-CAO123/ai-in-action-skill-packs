@@ -6,11 +6,12 @@ description: Turn the aged debtors report into a ranked chase list and a drafted
 
 
 ## Inputs
-- `aged-debtors.csv`: every unpaid invoice (export from Xero or MYOB).
+- `aged-debtors.csv`: every unpaid invoice (export from Xero or MYOB). The example is a made-up building company's
+  report dated 3 November 2026; with your own export, use its report date.
 - `customer-notes.csv`: what we know about each customer (promises, disputes, relationship).
 
 ## Steps
-1. Use a short Python script (write it to `output/age.py` and run it) to total what each customer owes and how many days overdue their oldest invoice is, as at the report date in the file.
+1. Use a short Python script (write it to `output/age.py` and run it) to total what each customer owes and how many days overdue their oldest invoice is, as at the report date.
 2. Rank customers by money at risk: amount x days overdue, then bump anyone with a broken promise to pay.
 3. Pick a tone per customer from their notes: friendly reminder, firm, or "call, do not email" (disputes, big relationships, anyone the notes say to handle personally).
 4. Write `output/chase-list.md`: the ranked table (customer, owed, oldest days, tone, the one action for today).

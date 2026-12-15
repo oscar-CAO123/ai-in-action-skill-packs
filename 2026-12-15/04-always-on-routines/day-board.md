@@ -13,6 +13,10 @@ It writes one file, `board/TODAY.md`. It never sends, posts or edits anything el
 - Every 20 minutes in working hours: tick.
 - When I ask "where am I up to today" or "what got done today".
 
+## Before the first run
+Create the `board/` folder with `goals.md` (today's goals) and `sources.md` (the folders to read). The routine
+makes `TODAY.md` and `seen.json` itself.
+
 ## What it reads
 - `board/goals.md`: the goals I typed this morning, seven at most, one per line.
 - The work logs my agents already keep: each project's notes or status file, and the end-of-session summaries.

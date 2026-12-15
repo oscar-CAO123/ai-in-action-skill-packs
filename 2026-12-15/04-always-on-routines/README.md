@@ -6,7 +6,7 @@ Two routines shown on the 15 December call, as prompt files for any agent that c
 | File | Runs | Writes |
 |---|---|---|
 | `day-board.md` | Morning, then every 20 minutes | One file: today's board |
-| `fix-one-bug-loop.md` | Every 2 hours or nightly | A local branch, then an email |
+| `fix-one-bug-loop.md` | Every 2 hours or nightly | A local branch, then a message to you |
 
 The security watch from the call is its own pack, `../06-security-watch-bot/`, and the audit that repeats until a round
 finds nothing new is `../07-verification-loop/`.

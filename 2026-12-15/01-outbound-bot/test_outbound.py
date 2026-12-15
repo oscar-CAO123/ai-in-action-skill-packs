@@ -110,6 +110,7 @@ class Outbound(unittest.TestCase):
         hidden.write_text("url,first_name,name,company,detail\nhttps://au.linkedin.com/in/example-kim-sample,Kim,Kim Sample,"
                           "Sample Cafe,your post\u200b about\U000e0041 weekend rosters\n", encoding="utf-8")
         self.cli("import", str(hidden), "--campaign", "1")
+        self.cli("import", str(HERE / "example/formula-detail.csv"), "--campaign", "1")  # spreadsheet-formula text
         self.approve_all()
         notes = [p["note"] for p in self.batch()["people"]]
         self.assertTrue(any(n.startswith("Hi Alex") for n in notes))
