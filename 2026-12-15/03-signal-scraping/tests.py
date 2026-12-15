@@ -396,12 +396,12 @@ class Round3(Base):
         f = self.tmp / "f.json"
         f.write_text(json.dumps([{"competitor": "A", "post": "p", "topic": "t", "engagers": [
             {"profileUrl": "https://www.linkedin.com/in/ACoAAExample123", "name": "Jane Member (fictional)", "headline": "Owner", "location": "Brisbane, Queensland"},
-            {"profileUrl": "https://www.linkedin.com/in/fictional-sam-hill", "name": "Sam Hill (fictional)", "headline": "Owner, Hill Example Co", "company": "Muslims in Business Example Forum",
+            {"profileUrl": "https://www.linkedin.com/in/fictional-sam-hill", "name": "Sam Hill (fictional)", "headline": "Owner, Hill Example Co", "company": "Diabetes in Business Example Forum",
              "location": "Brisbane, Queensland", "commentText": "Call 0491 570 159 or sam.x@example.com"}]}]))
         self.run_cmd("collect", "--fixture", str(f))
         self.run_cmd("prep")
         everything = "".join(p.read_text() for p in self.rundir().rglob("*.json"))
-        for bad in ("Jane Member", "0491 570 159", "sam.x@example", "Muslims"):
+        for bad in ("Jane Member", "0491 570 159", "sam.x@example", "Diabetes"):
             self.assertNotIn(bad, everything)
 
     def test_late_opt_out_scrubbed(self):
@@ -510,11 +510,11 @@ class Round4Data(Base):
         f.write_text(json.dumps([{"competitor": "A", "post": "p", "topic": "t", "engagers": [
             {"profileUrl": "https://www.linkedin.com/in/fictional-p1?miniProfileUrn=urn:li:x:ACoAABfake1&tok" "en=abcdef1234567890zz",
              "name": "Pat One jane.doe@example.com", "headline": "Owner", "location": "Brisbane, Queensland",
-             "commentText": "Catholic school board member, bisexual, HIV advocate"}]}]))
+             "commentText": "Carer support group member, divorced, HIV advocate"}]}]))
         self.run_cmd("collect", "--fixture", str(f))
         self.run_cmd("prep")
         everything = "".join(p.read_text() for p in self.rundir().rglob("*.json"))
-        for bad in ("ACoAABfake1", "abcdef1234567890" "zz", "jane.doe@", "bisexual", "HIV"):
+        for bad in ("ACoAABfake1", "abcdef1234567890" "zz", "jane.doe@", "Carer", "divorced", "HIV"):
             self.assertNotIn(bad, everything)
 
     def test_key_change_refused(self):
@@ -620,9 +620,9 @@ class Round5(Base):
         self.assertNotIn("Jose Muller", (self.rundir("u1") / "candidates.json").read_text())
 
     def test_dotted_phone_and_traits(self):
-        ids = self.prepped_with([{"profileUrl": "https://www.linkedin.com/in/fictional-r5d", "name": "R5 D (fictional)", "headline": "Owner | Women in Trades | Asian Builders", "location": "Brisbane, Queensland", "commentText": "Call 0491.570.159"}])
+        ids = self.prepped_with([{"profileUrl": "https://www.linkedin.com/in/fictional-r5d", "name": "R5 D (fictional)", "headline": "Owner | Women in Trades | Disability Builders", "location": "Brisbane, Queensland", "commentText": "Call 0491.570.159"}])
         everything = "".join(p.read_text() for p in self.rundir("r5").rglob("*.json"))
-        for bad in ("0491.570.159", "Women in Trades", "Asian Builders"):
+        for bad in ("0491.570.159", "Women in Trades", "Disability Builders"):
             self.assertNotIn(bad, everything)
 
 
@@ -771,12 +771,12 @@ class Round8(Base):
         signals.SENSITIVE_PREFIXES[:] = json.loads((HERE / "config" / "core.json").read_text())["sensitive_prefixes"]
         f = self.tmp / "f.json"
         f.write_text(json.dumps([{"competitor": "A", "post": "p", "topic": "t", "engagers": [
-            {"profileUrl": "https://www.linkedin.com/in/fictional-r8a", "name": "R8 A (fictional)", "headline": "Owner, Example Builders | Christianity advocate", "location": "Brisbane, Queensland", "commentText": "anxious about cash flow"},
+            {"profileUrl": "https://www.linkedin.com/in/fictional-r8a", "name": "R8 A (fictional)", "headline": "Owner, Example Builders | Disability-access advocate", "location": "Brisbane, Queensland", "commentText": "anxious about cash flow"},
             {"profileUrl": "https://www.linkedin.com/pub/fictional-r8b/1/2/3", "name": "R8 B (fictional)", "headline": "Owner", "location": "Brisbane, Queensland"},
             {"profileUrl": "https://www.linkedin.com/in/fictional-r8c", "name": "R8 C (fictional)", "headline": "Owner, Example Hospitality and Transport", "location": "Brisbane, Queensland"}]}]))
         self.run_cmd("collect", "--fixture", str(f), run="r8")
         everything = "".join(p.read_text() for p in self.rundir("r8").rglob("*.json"))
-        for bad in ("Christianity", "anxious", "R8 B"):
+        for bad in ("Disability", "anxious", "R8 B"):
             self.assertNotIn(bad, everything)
         self.assertIn("Example Hospitality and Transport", everything)
         led = self.tmp / "state" / "ledger.jsonl"

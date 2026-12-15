@@ -7,3 +7,4 @@ results/
 review.*
 *.jsonl
 __pycache__/
+!fixtures/ledger-sample.jsonl
