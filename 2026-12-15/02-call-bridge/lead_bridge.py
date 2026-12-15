@@ -51,8 +51,11 @@ def au_phone(raw):
 TWILIO_API = "https://api.twilio.com/2010-04-01"
 _urlopen = urllib.request.urlopen  # the only network call; tests swap this
 def _num(raw, default):
-    """A cap from the environment; anything that is not a whole number uses the default."""
-    return int(raw) if str(raw or "").strip().isdigit() else default
+    """A cap from the environment. Blank uses the default; anything that is not a plain whole number refuses every call."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return default
+    return int(raw) if re.fullmatch(r"[0-9]{1,4}", raw) else 0
 
 
 LEADS = {}            # lead id -> {name, phone, at, rang_at, bridged_at, status}
