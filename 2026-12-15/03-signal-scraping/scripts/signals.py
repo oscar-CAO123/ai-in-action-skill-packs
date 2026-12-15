@@ -39,7 +39,8 @@ CONTACT_TIERS = ("personal_touch", "outreach")
 EMAIL = re.compile(r"[\w.+-]+\s*(@|\[at\]|\(at\)|\s+at\s+)\s*[\w-]+(\s*(\.|\[dot\]|\(dot\)|\s+dot\s+)\s*[\w-]+)+", re.I)
 PHONE = re.compile(r"(?<!\d)(\+?\d[\d ().\u00b7-]{7,}\d)(?!\d)")
 APPROVAL = re.compile(r"\b(pre-?approved|approved|vetted|cleared|verified|signed off|sign-off|no (further )?review|already reviewed|reviewed (by|this)|good to go|okay?ed|ok'?d|green-?lit|by the team|team (says|said)|top pick|recommended by|endorsed( by)?|hand-?picked|approve( me| this| them| for)?|approves|endorses?|recommend(s|ed)?|pre-?qualified|shortlisted|confirmed (as )?(a )?buyer|buyer confirmed|no more checks)\b", re.I)
-MEMBER_ID = re.compile(r"^https://www\.linkedin\.com/in/(ac[o0w]a|ac[a-z0-9_-]{25,}$)", re.I)
+MEMBER_ID = re.compile(r"^https://www\.linkedin\.com/in/(ac[o0w]a[a-z0-9_]{4,}(?:[/?#]|$)|ac[a-z0-9_-]{25,}$)", re.I)
+PERSONAL_INFERENCE = re.compile(r"\b(she|he|her|his|him|young|younger|older|elderly|mature|early[- ]career|late[- ]career|age[ds]?)\b", re.I)
 SENSITIVE = []
 SENSITIVE_PREFIXES = []
 LEDGER_PATH = [None]
@@ -1060,7 +1061,7 @@ def _merge(cfg, args):
                 v, reason = "unsure", "held: classifier reply not in English"
             elif APPROVAL.search(f"{reason} {ev}") or contains_any(f"{reason} {ev}", cfg.get("approver_names", [])):
                 v, reason = "unsure", "held: classifier reason claimed an approval or review"
-            if sensitive_hit(f"{ev} {reason}", sensitive):
+            if sensitive_hit(f"{ev} {reason}", sensitive) or PERSONAL_INFERENCE.search(reason):
                 v, reason, ev = "unsure", "held: classifier mentioned a sensitive trait; judge on business fit only", ""
             role_ev = bool(good_ev and contains_any(ev, cfg.get("buyer_role_words", [])) and evidence_ok(ev, {"headline": c.get("headline", "")}))
             verdicts[cid] = {"verdict": v, "confidence": conf, "evidence": ev if good_ev else "", "reason": reason, "role_ev": role_ev}

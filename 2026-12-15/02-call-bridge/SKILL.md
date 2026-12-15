@@ -71,11 +71,12 @@ Function's path and visibility (read-only, never a key).
 4. Afterwards set `BRIDGE_LIVE=0` again until you connect the real form.
 
 ## Built-in guardrails
+- Known limits: in the Twilio Function route the lead's number travels in the press-1 link, so Twilio's call logs keep it (set your Twilio log retention to suit). A bridged call can run up to 30 minutes, so set a spending limit on the Twilio account.
 
 - Off unless `BRIDGE_ENABLED=1`, and nothing dials unless `BRIDGE_LIVE=1`.
 - Secret webhook paths, Twilio's request signature checked on every call step, Twilio account check, one bridge per
   lead, names cleaned before they are spoken.
-- At most 5 owner calls a run (`MAX_LEADS`), and the same number submitted again within 10 minutes rings you once.
+- At most 5 owner calls an hour (`MAX_LEADS`; a restart resets the count), and the same number submitted again within 10 minutes rings you once.
 - The demo form answers only on this computer (`http://127.0.0.1:8081/`) and switches off when `PUBLIC_URL` is set.
 - Australian numbers only (change `au_phone` in `lead_bridge.py` for another country). The Function refuses any
   other number and any key but 1.

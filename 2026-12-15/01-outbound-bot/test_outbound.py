@@ -200,7 +200,21 @@ class Outbound(unittest.TestCase):
         self.assertNotIn("example-sam-sample", json.dumps(self.batch()))
         code, out = self.cli("optout", "linkedin dot com slash sam")
         self.assertEqual(code, 1)
-        self.assertIn("NOT RECORDED", out)
+        self.assertIn("Recorded as a hold", out)
+        self.assertEqual(self.batch()["people"], [])  # nothing goes out until the owner matches it
+
+    def test_gauntlet_failed_after_check_counts_and_pause_during_hold(self):
+        self.approve_all()
+        Path(self.dir, "settings.json").write_text(json.dumps({"per_run": 2, "per_day": 2}))
+        for p in self.batch()["people"]:
+            self.mark(p["url"], "failed")  # passed check-note first, so it may have gone out
+        self.assertEqual(self.batch()["people"], [])
+        code, out = self.cli("replied", "https://www.linkedin.com/messaging/thread/2-abc/")
+        self.assertIn("Recorded as a hold", out)
+        self.assertEqual(self.cli("pause", "--until", "2099-01-01", "--reason", "CAPTCHA")[0], 0)
+        con = self.o.db()
+        self.assertIsNotNone(con.execute("SELECT until FROM pause WHERE id = 1").fetchone())
+        con.close()
 
     # ---- follow-ups
 

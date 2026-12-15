@@ -4,6 +4,7 @@ Prints error codes, short alert text, the failing URL without its query, and the
 """
 import datetime as dt
 import json
+import re
 import urllib.parse
 
 import go_live_once as g
@@ -50,7 +51,7 @@ def main():
     print(f"alerts list: HTTP {status}, {len(data.get('alerts', []))} alerts")
     for a in data.get("alerts", []):
         s2, d = g.request("GET", f"{MONITOR}/Alerts/{a['sid']}")
-        url = (d.get("request_url") or "").split("?")[0]
+        url = re.sub(r"/(twilio/owner|twilio/connect|lead)/[^/?#]+", r"/\1/***", (d.get("request_url") or "").split("?")[0])
         print(json.dumps({"code": d.get("error_code"), "level": d.get("log_level"), "when": d.get("date_created"),
                           "resource": (d.get("resource_sid") or "")[-6:], "url": url,
                           "method": d.get("request_method"), "text": short(d.get("alert_text")),

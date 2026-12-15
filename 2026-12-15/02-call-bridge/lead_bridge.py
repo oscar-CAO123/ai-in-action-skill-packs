@@ -37,7 +37,7 @@ def clean(text, limit):
 
 def au_phone(raw):
     """An Australian number in E.164 (+61...), or None. Change this for another country."""
-    digits = re.sub(r"[^\d+]", "", str(raw or ""))
+    digits = re.sub(r"[^0-9+]", "", str(raw or ""))
     if digits.startswith("+61"):
         rest = digits[3:]
     elif digits.startswith("61") and len(digits) == 11:
@@ -46,7 +46,7 @@ def au_phone(raw):
         rest = digits[1:]
     else:
         return None
-    return "+61" + rest if re.fullmatch(r"[2-478]\d{8}", rest) else None
+    return "+61" + rest if re.fullmatch(r"[2-478][0-9]{8}", rest) else None
 
 TWILIO_API = "https://api.twilio.com/2010-04-01"
 _urlopen = urllib.request.urlopen  # the only network call; tests swap this
@@ -133,7 +133,7 @@ def new_lead(fields):
             return 200, {"ok": True, "duplicate": True}
         if env("ONE_LEAD") == "1" and LEADS:  # live demo window: one owner call, then refuse
             return 409, {"ok": False, "error": "one lead only"}
-        if len(LEADS) >= int(env("MAX_LEADS") or "5"):  # spend cap: 5 owner calls a run unless you raise it
+        if sum(1 for x in LEADS.values() if time.time() - x["at"] < 3600) >= int(env("MAX_LEADS") or "5"):  # spend cap: 5 owner calls an hour unless you raise it
             return 409, {"ok": False, "error": "limit"}
         LEADS[lead_id] = {"name": spoken_name(fields.get("name")), "phone": phone, "at": time.time(),
                           "rang_at": None, "bridged_at": None, "status": "new"}
@@ -260,6 +260,7 @@ def log_line(method, path, code):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 10  # drop idle connections so slow clients cannot hold every thread
     server_version = "leadbridge"
 
     def log_message(self, fmt, *args):  # never the body, never a key
@@ -285,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                 return data if isinstance(data, dict) else None
             except ValueError:
                 return None
-        return {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+        return {k: v[0] for k, v in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
 
     def keyed(self, prefix, name):
         key = env(name)

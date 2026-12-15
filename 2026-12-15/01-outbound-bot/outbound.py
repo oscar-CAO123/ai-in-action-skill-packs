@@ -450,9 +450,13 @@ def mark(con, a):
         sys.exit("refused: no passing check-note in the last 10 minutes. If it went out anyway, mark it uncertain after a check, "
                  "or record it by hand with your owner")
     status = {"sent": "invited", "uncertain": "check_by_hand"}.get(a.status, a.status)
+    checked = (r["checked"] or "").startswith("invite|")  # it passed check-note, so it may have gone out
     con.execute("UPDATE people SET status = ?, reason = ?, leased_at = NULL, checked = NULL, invited_at = ? WHERE key = ?",
                 (status, a.reason or "", iso(now()) if a.status in ("sent", "uncertain") else None, key))
-    log(con, key, "invite_sent" if a.status in ("sent", "uncertain") else a.status, a.status if a.status == "uncertain" else (a.reason or ""))
+    if a.status in ("sent", "uncertain") or checked:
+        log(con, key, "invite_sent", a.status if a.status != "sent" else (a.reason or ""))  # counts against the caps
+    else:
+        log(con, key, a.status, a.reason or "")
     print(f"{r['name']}: {status}")
 
 
@@ -466,7 +470,7 @@ def pause_cmd(con, a):
         until = None
     if not until or until <= now():
         until = now() + timedelta(days=7)
-    current = paused(con)
+    current = con.execute("SELECT until FROM pause WHERE id = 1").fetchone()
     if current and parse(current["until"]) > until:
         until = parse(current["until"])
     con.execute("INSERT OR REPLACE INTO pause VALUES (1, ?, ?)", (iso(until), a.reason))
@@ -480,11 +484,19 @@ def stamp(con, urls, column, status, kind, only_from):
         if re.search(r"/in/AC[a-zA-Z]AA", urllib.parse.unquote(str(u))):
             if kind == "replied":
                 hold(con, u, "reply")
-            print(f"{u}: a member-ID link. Recorded as a hold: all outreach stops until your owner runs resolve-hold "
-                  "with this person's name link.")
+                print(f"{u}: a member-ID link. Recorded as a hold: all outreach stops until your owner runs resolve-hold "
+                      "with this person's name link.")
+            else:
+                print(f"{u}: a member-ID link. Not recorded: run it again with the person's name link (linkedin.com/in/their-name).")
             missed += 1
             continue
         key = url_key(u)
+        if not key and kind == "replied":
+            hold(con, u, "reply")
+            print(f"{u}: not a profile link (use linkedin.com/in/their-name). Recorded as a hold: all outreach stops "
+                  "until your owner runs resolve-hold with this person's name link.")
+            missed += 1
+            continue
         marks = ",".join("?" * len(only_from))
         if key and not opted(con, key) and con.execute(
                 "UPDATE people SET status = ?, " + column + " = COALESCE(" + column + ", ?) WHERE key = ? AND status IN (" + marks + ")",
@@ -532,7 +544,9 @@ def optout(con, a):
             bad += 1
             continue
         if not key:
-            print(f"{u}: NOT RECORDED. Not a LinkedIn profile link. Tell your owner: this person must not be contacted.")
+            hold(con, u, "opt-out")
+            print(f"{u}: not a profile link. Recorded as a hold: all outreach stops until your owner runs resolve-hold "
+                  "with this person's name link (linkedin.com/in/their-name). This person must not be contacted.")
             bad += 1
             continue
         con.execute("INSERT OR IGNORE INTO optouts VALUES (?, ?)", (key, iso(now())))
@@ -654,6 +668,7 @@ def report(con, a):
 
 
 def main(argv=None):
+    os.umask(0o077)  # the database holds names, links and the PIN hash: owner-only files
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("set-pin").add_argument("--first-run", action="store_true")

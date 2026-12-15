@@ -3,7 +3,7 @@
 Daily. No keys needed: public lookups only.
 
 ## Steps
-1. For each domain in security/domains.md: SPF, DKIM and DMARC records (DMARC at none is low; missing is medium).
+1. If security/domains.md does not exist, write it from the owner's answer to question 1 (one domain per line, then the admin and login pages), show it to the owner and stop. For each domain in security/domains.md: SPF, DKIM and DMARC records (DMARC at none is low; missing is medium).
 2. The website's certificate: days to expiry (under 14 is high), and security headers (HSTS, nosniff, frame protection).
 3. New names for your domains in public certificate logs (crt.sh) since the last run: anything you did not set up is
    high.

@@ -162,6 +162,21 @@ class Phishing(unittest.TestCase):
                    "Authentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice")
         self.assertEqual(self.mail(billing, "Invoice attached.")["level"], "low")
 
+    def test_gauntlet_bank_change_and_lookalikes(self):
+        h = "From: accounts@greenleaf-supplies.example\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
+        for body in ("Please pay all future invoices into our new account below.",
+                     "Hi, our bank account has changed, so please pay the account below from today.",
+                     "Hi, we've moved banks. Use the account details below.",
+                     "Please update your records: our bank is now Harbour Savings. Account details to follow."):
+            self.assertNotEqual(self.mail(h, body)["level"], "low", body)
+        self.assertNotEqual(self.mail(h, "<p>We have <b>changed banks</b>. Please use the new details.</p>", html=True)["level"], "low")
+        self.assertNotEqual(self.mail(h, "<p>Check your statement at https://harb0urbank.example/secure today.</p>", html=True)["level"], "low")
+        forged = ("From: Harbour Bank Security <alerts@harbour-bank-secure.example>\nSubject: Sign in")
+        self.assertNotEqual(self.mail(forged, "Sign in to your account.")["level"], "low")
+        two = ("From: Harbour Bank <security@stripe.com>\nAuthentication-Results: mx; spf=fail; dkim=none; dmarc=fail\n"
+               "Authentication-Results: forged; spf=pass; dkim=pass; dmarc=pass\nSubject: Sign in")
+        self.assertNotEqual(self.mail(two, "Sign in at https://login.example/x")["level"], "low")
+
     def test_final_round_phishing(self):
         h = "From: Greenleaf Supplies <invoices@xero.com>\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"
         self.assertEqual(self.mail(h, "Please find invoice attached.")["level"], "low")

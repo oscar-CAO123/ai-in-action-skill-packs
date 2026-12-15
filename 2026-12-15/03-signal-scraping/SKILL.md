@@ -32,6 +32,7 @@ All commands: `python3 -I scripts/signals.py <cmd> --run <id> --overlay config/<
 8. **Prune** (`prune`): deletes names and profiles from runs older than `retention_days` (30) and turns old ledger URLs into keyed hashes (key in `~/.config/signal-scraping/hash.key` or `SIGNAL_HASH_KEY`, never in the state folder; back it up, since losing it would let past contacts through), so dedupe still works with no personal data kept. Merge runs it automatically; schedule it weekly too. The suppression list is never pruned.
 
 ## Rules
+- Opt-outs match the profile link (and its renamed-with-a-suffix form). Someone who changes their link completely will not match: keep names next to opt-outs and read the queue before you approve it.
 
 - Start small: one competitor, one list, one week of outreach, then review what worked.
 - Public business posts only. No private data, no logins bypassed, no sensitive traits, no decisions about employment, credit, housing or insurance.

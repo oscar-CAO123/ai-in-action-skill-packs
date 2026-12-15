@@ -69,6 +69,7 @@ by planting a harmless bad example once, not only that it stays quiet.
 - Name the source, never accuse: "a sign-in from a new country", not "you are being hacked". Check before alarming.
 
 ## Limits, plainly
+- A finding the routine stops listing for two runs is reported as cleared. If a routine skips a check, a problem can look fixed: read the cleared list and re-run the check yourself for anything critical.
 
 - `phish_check.py` sorts mail by known warning signs. It will miss tricks it has no rule for and it is not a spam
   filter: keep your mail provider's filtering on, and treat "low" as "no known signs", not "safe".

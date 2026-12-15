@@ -57,5 +57,5 @@ The routines in `04` are files you copy into the folder your scheduled agent rea
 ## How this drop was checked
 
 Every file passed `2026-11-17/01-agent-loops/release-gate.py` with a private word list, a secret scan and a
-personal-data scan by a fresh reader. The bot, the bridge, the scraper and the security watch each pass their own offline tests, and each was attacked by
-fresh red-team reviewers until their findings were fixed.
+personal-data scan by a fresh reader. The bot, the bridge, the scraper and the security watch each pass their own offline tests, and each was attacked by fresh red-team
+reviewers; the blockers they found were fixed before release. Treat them as templates to test on your own setup.
