@@ -58,8 +58,8 @@ def twilio(base, step, lead_id, digits=None, key=TEST_ENV["TWILIO_PATH_KEY"], ac
         form["Digits"] = digits
     path = f"/twilio/{step}/{key}?lead={lead_id}"
     data = os.environ.get("PUBLIC_URL", "").rstrip("/") + path + "".join(k + form[k] for k in sorted(form))
-    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
-    sig = base64.b64encode(hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()).decode()
+    auth = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    sig = base64.b64encode(hmac.new(auth.encode(), data.encode(), hashlib.sha1).digest()).decode()
     return post(base + path, form, headers={"X-Twilio-Signature": sig})  # signed the way Twilio signs
 
 
