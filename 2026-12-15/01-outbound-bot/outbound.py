@@ -470,6 +470,7 @@ def pause_cmd(con, a):
         until = None
     if not until or until <= now():
         until = now() + timedelta(days=7)
+    until = min(until, now() + timedelta(days=30))  # an agent cannot park the bot for ever; your owner can pause again
     current = con.execute("SELECT until FROM pause WHERE id = 1").fetchone()
     if current and parse(current["until"]) > until:
         until = parse(current["until"])

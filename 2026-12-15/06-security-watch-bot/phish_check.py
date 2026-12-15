@@ -31,11 +31,15 @@ BANK_CHANGE = re.compile(r"(?i)\b(our|my|their) (new|updated|changed|different) 
                          r"\b(bank|banking|account|payment|remittance) (details|information) (have|has) (been )?(changed|updated)|"
                          r"\b(have|has) (updated|changed) (our|their|the) (bank|banking|account|payment|remittance) (details|information)|"
                          r"\bnew (BSB|IBAN|SWIFT|sort code)\b|"
-                         r"\b(moved|changed|switched) banks?\b|\bour bank is now\b|"
-                         r"\b(new|different|updated) (bank )?account (details|below|number)|"
-                         r"\b(bank|bank account|banking) (details )?(is now|has changed|have changed)\b|"
-                         r"\bpay (all )?(future )?(invoices|payments|amounts)? ?(in)?to (our|the) (new )?account (below|details)|"
-                         r"\buse the (new )?account (details )?below\b")
+                         r"\bour bank is now (?!open|closed|processing|available|offline|online|busy)\w|"
+                         r"\b(we|we've|we have|our company has) (have )?(moved|changed|switched)( to a new| our)? banks?\b|"
+                         r"\b(changed|moved|switched) (our )?banks? (as of|from|on|today)\b|\bwe have a new bank\b|"
+                         r"\b(our|my) (bank account|bank details|banking details|bank) (has|have) changed\b|"
+                         r"\b(banking arrangements|remittance (particulars|details)|bank details|banking details) (have|has) changed\b|"
+                         r"\bpay (all )?(future |the next )?(invoices?|payments?|amounts?) (in)?to (our|the) new account\b|"
+                         r"\buse the (new |following )?account (details )?(below|following)\b|"
+                         r"\bremit (funds|payments?|money) to\b|\bredirect (today's |this |the |your |future )?payments? to\b|"
+                         r"\b(change|update) (the|your) payee\b|\bto BSB\s*\d")
 RISKY_ATTACH = re.compile(r"(?i)\.(exe|scr|js|jse|vbs|vbe|wsf|wsh|hta|msi|msix|appx|bat|cmd|ps1|pif|com|cpl|dll|jar|jnlp|sct|"
                           r"chm|application|iso|img|vhdx?|html?|svg|url|lnk|one|docm|xlsm|xlsb|xlam|pptm|xll|reg)$")
 ARCHIVE = re.compile(r"(?i)\.(zip|7z|rar|gz|tgz|cab)$")
@@ -131,7 +135,7 @@ def lookalike(dom, trusted):
         if skeleton(bl) == skeleton(tl):
             return t
         if len(tl) >= 5 and (one_edit(bl, tl) or tl in bl.split("-") or (tl in bl and len(bl) - len(tl) <= 8)
-                             or tl in bl.replace("-", "")):
+                             or (tl in bl.replace("-", "") and len(bl.replace("-", "")) - len(tl) <= 8)):
             return t
     return None
 
@@ -207,8 +211,9 @@ def _check(raw, my_domains, known):
         add(20, "the message is too large to check in full: not fully checked")
     subject = re.sub(r"[\x00-\x1f\x7f]", " ", str(msg.get("Subject", "")))[:120]
 
-    auth_headers = msg.get_all("Authentication-Results") or []
-    auths = str(auth_headers[0]).lower() if auth_headers else ""  # only the top one: your mail server adds it; lower ones can be forged by the sender
+    auth_headers = [str(h).lower() for h in msg.get_all("Authentication-Results") or []]
+    with_results = [h for h in auth_headers if re.search(r"\b(spf|dkim|dmarc)=", h)]
+    auths = with_results[0] if with_results else ""  # the top header with results: your mail server adds it; lower ones can be forged
     if not auths:
         add(15, "no sign-in check result on this message (SPF, DKIM, DMARC unknown)")
     for mech in ("spf", "dkim", "dmarc"):
@@ -242,7 +247,7 @@ def _check(raw, my_domains, known):
         except Exception:
             add(10, "the message's HTML could not be read cleanly")
         found += parser.found
-    html_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html_body))
+    html_text = re.sub(r"\s+", " ", re.sub(r"<[^<>]{0,2000}>", " ", html_body))
     anchors = found + [("", u) for u in re.findall(r"(?i)https?://[^\s\"'<>]+", text + " " + html_text)]
     if len(anchors) > 5000 or len(pieces) > 5000:
         add(20, "more links than can be checked: not fully checked")

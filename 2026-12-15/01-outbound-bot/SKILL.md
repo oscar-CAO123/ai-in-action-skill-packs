@@ -82,7 +82,7 @@ Renewals list old pending invitations and withdraw only the ones you say yes to 
 ## Stops (any routine, any time)
 
 A LinkedIn warning, an invitation limit, a CAPTCHA, a checkpoint or a sign-in page: stop at once, run
-`python3 outbound.py pause --until <when LinkedIn says, or 7 days> --reason "<what it showed>"`, and tell you.
+`python3 outbound.py pause --until <when LinkedIn says, or 7 days> --reason "<what it showed>"` (30 days at most), and tell you.
 Never try to get past one. One odd profile (wrong name, no Connect button, a note that does not match) is skipped
 with `mark URL failed --reason ...`; the run carries on.
 

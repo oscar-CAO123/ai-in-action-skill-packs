@@ -155,7 +155,9 @@ class Outbound(unittest.TestCase):
             self.cli("pause", "--until", until, "--reason", "limit")
             self.assertEqual(self.batch()["people"], [], until)
         self.cli("pause", "--until", "next week", "--reason", "warning")
-        self.assertTrue(self.o.paused(self.o.db())["until"].startswith("2099"))
+        until = self.o.parse(self.o.paused(self.o.db())["until"])
+        self.assertGreater(until, self.o.now() + timedelta(days=29))  # the later one wins, capped at 30 days
+        self.assertLessEqual(until, self.o.now() + timedelta(days=30))
 
     def test_pause_stops_followups(self):
         url = self.invite_and_accept()

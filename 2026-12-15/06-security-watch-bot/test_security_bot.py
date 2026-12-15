@@ -176,6 +176,19 @@ class Phishing(unittest.TestCase):
         two = ("From: Harbour Bank <security@stripe.com>\nAuthentication-Results: mx; spf=fail; dkim=none; dmarc=fail\n"
                "Authentication-Results: forged; spf=pass; dkim=pass; dmarc=pass\nSubject: Sign in")
         self.assertNotEqual(self.mail(two, "Sign in at https://login.example/x")["level"], "low")
+        for body in ("From now on, remit funds to the account ending 4421.", "Our banking arrangements have changed; please use the following.",
+                     "We have a new bank: Westpac. Please update your payee record.", "Kindly note our remittance particulars have changed.",
+                     "Please redirect today's payment to the following account.", "Please change the payee on your system to Example Holdings.",
+                     "Note: we changed our bank as of 1 December.", "We've switched to a new bank, so please update your records.",
+                     "Please pay the next invoice to BSB 123-456, account 12345678."):
+            self.assertTrue(any("bank or payment" in x for x in self.mail(h, body)["reasons"]), body)
+        for body in ("Our bank is now open 9am to 4pm on Saturdays.", "Your updated account details are below for the new billing portal.",
+                     "Remittance advice: the bank is now processing payments in 2 days.", "Please pay the invoice to the account on file."):
+            self.assertFalse(any("bank or payment" in x for x in self.mail(h, body)["reasons"]), body)
+        self.assertIsNone(phish_check.lookalike("sydney-harbour-bank-group.example", ["harbourbank.example"]))
+        start = __import__("time").time()
+        phish_check.check(("From: a@b.example\nContent-Type: text/html\n\n" + "<" * 200000).encode(), [], [])
+        self.assertLess(__import__("time").time() - start, 5)
 
     def test_final_round_phishing(self):
         h = "From: Greenleaf Supplies <invoices@xero.com>\nAuthentication-Results: mx; spf=pass; dkim=pass; dmarc=pass\nSubject: Invoice"

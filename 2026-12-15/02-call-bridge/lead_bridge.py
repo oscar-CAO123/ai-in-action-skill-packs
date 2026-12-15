@@ -133,7 +133,8 @@ def new_lead(fields):
             return 200, {"ok": True, "duplicate": True}
         if env("ONE_LEAD") == "1" and LEADS:  # live demo window: one owner call, then refuse
             return 409, {"ok": False, "error": "one lead only"}
-        if sum(1 for x in LEADS.values() if time.time() - x["at"] < 3600) >= int(env("MAX_LEADS") or "5"):  # spend cap: 5 owner calls an hour unless you raise it
+        if (sum(1 for x in LEADS.values() if time.time() - x["at"] < 86400) >= int(env("MAX_LEADS_DAY") or "20")
+                or sum(1 for x in LEADS.values() if time.time() - x["at"] < 3600) >= int(env("MAX_LEADS") or "5")):  # spend cap: 5 owner calls an hour unless you raise it
             return 409, {"ok": False, "error": "limit"}
         LEADS[lead_id] = {"name": spoken_name(fields.get("name")), "phone": phone, "at": time.time(),
                           "rang_at": None, "bridged_at": None, "status": "new"}

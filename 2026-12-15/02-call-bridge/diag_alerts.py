@@ -10,6 +10,11 @@ import urllib.parse
 import go_live_once as g
 
 MONITOR = "https://monitor.twilio.com/v1"
+_print = print
+
+
+def print(*args, **kw):  # every line goes through the mask, so no path key reaches the screen
+    _print(*(re.sub(r"/(twilio/owner|twilio/connect|lead)/[^/?#\"'\s]+", r"/\1/***", str(a)) for a in args), **kw)
 
 
 def short(text, n=400):
