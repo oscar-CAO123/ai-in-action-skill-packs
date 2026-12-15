@@ -1,0 +1,14 @@
+venue,category,item,theoretical_usage_dollars,actual_usage_dollars,food_or_beverage
+Harbour,Protein,Beef scotch fillet,3120,3480,food
+Harbour,Protein,Barramundi,1440,1460,food
+Harbour,Produce,All produce,2210,2290,food
+Harbour,Dry,All dry goods,1180,1210,food
+Harbour,Spirits,House vodka,620,890,beverage
+Harbour,Beer,Tap beer,3010,3060,beverage
+Harbour,Wine,By the glass,2480,2950,beverage
+Hilltop,Protein,Chicken thigh,980,1010,food
+Hilltop,Produce,All produce,1320,1680,food
+Hilltop,Dry,All dry goods,760,770,food
+Hilltop,Beer,Tap beer,1420,1440,beverage
+Hilltop,Wine,By the glass,980,1010,beverage
+Hilltop,Coffee,Beans and milk,610,640,beverage

@@ -1,0 +1,9 @@
+From: Harbour Bank Security <alerts@harb0urbank.example>
+Reply-To: help@secure-desk.example
+To: owner@brightside-plumbing.example
+Subject: URGENT: unusual sign-in, account will be suspended
+Authentication-Results: mx.example; spf=fail; dkim=none; dmarc=fail
+Content-Type: text/html; charset=utf-8
+
+<p>We noticed unusual sign-in activity. Verify your account within 24 hours or it will be suspended.</p>
+<p><a href="http://203.0.113.50/login">https://www.harbourbank.example/secure</a></p>

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call bridge demo</title>
+<style>
+  :root { --ink: #1c1917; --mute: #78716c; --line: #e7e5e4; --ok: #15803d; --warn: #b45309; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #f5f5f4; color: var(--ink); margin: 0;
+         min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .wrap { display: grid; grid-template-columns: 340px 340px; gap: 20px; }
+  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: #fff; padding: 28px; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 21px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 14px; }
+  p.sub { margin: 0 0 18px; color: #57534e; font-size: 14px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+  input { width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid #d6d3d1; border-radius: 8px; }
+  button { margin-top: 20px; width: 100%; padding: 12px; font-size: 16px; font-weight: 600; border: 0;
+           border-radius: 8px; background: var(--ink); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #msg { margin-top: 14px; font-size: 14px; min-height: 20px; }
+  .mode { font-size: 12px; color: var(--mute); margin-top: 16px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line);
+       font-size: 15px; color: #a8a29e; transition: color .3s; }
+  li:last-child { border-bottom: 0; }
+  li .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #d6d3d1; flex: none;
+            display: grid; place-items: center; font-size: 13px; color: #fff; transition: all .3s; }
+  li.done { color: var(--ink); }
+  li.done .dot { background: var(--ok); border-color: var(--ok); }
+  li.now { color: var(--ink); font-weight: 600; }
+  li.now .dot { border-color: var(--ink); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(28,25,23,.12); } }
+  .foot { display: flex; justify-content: space-between; margin-top: 16px; font-size: 14px; color: var(--mute); }
+  .problem { margin-top: 12px; color: var(--warn); font-size: 14px; }
+  .idle { color: var(--mute); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form class="card" id="f" autocomplete="off">
+    <h1>Get a call back</h1>
+    <p class="sub">Leave your name and number. We'll call you within a minute.</p>
+    <label for="name">Name</label>
+    <input id="name" name="name" maxlength="60" required>
+    <label for="phone">Phone</label>
+    <input id="phone" name="phone" type="tel" maxlength="20" placeholder="04xx xxx xxx" required>
+    <button id="go" type="submit">Call me</button>
+    <div id="msg" role="status"></div>
+    <div class="mode">{{MODE}}</div>
+  </form>
+  <section class="card" aria-live="polite">
+    <h2>What's happening</h2>
+    <div id="idle" class="idle">Submit the form to start.</div>
+    <ol id="steps"></ol>
+    <div id="problem" class="problem"></div>
+    <div class="foot"><span id="time"></span><span id="cost"></span></div>
+  </section>
+</div>
+<script>
+  const f = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go');
+  const list = document.getElementById('steps'), idle = document.getElementById('idle');
+  let timer = null;
+
+  function draw(s) {
+    idle.style.display = 'none';
+    list.innerHTML = '';
+    s.steps.forEach((name, i) => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const done = i < s.step || (i === s.step && s.finished && !s.problem) || (i === s.step && i === 0);
+      if (done) { li.className = 'done'; dot.textContent = '✓'; }
+      else if (i === s.step && !s.finished) li.className = 'now';
+      li.append(dot, document.createTextNode(name));
+      list.append(li);
+    });
+    document.getElementById('problem').textContent = s.problem || '';
+    document.getElementById('time').textContent = 'Elapsed ' + s.seconds + ' s';
+    document.getElementById('cost').textContent = s.cost ? 'Cost ' + s.cost : '';
+  }
+
+  async function poll(lead) {
+    try {
+      const r = await fetch('/demo/status?lead=' + encodeURIComponent(lead));
+      if (!r.ok) return;
+      const s = await r.json();
+      draw(s);
+      if (s.finished && (s.cost || s.problem)) { clearInterval(timer); go.disabled = false; }
+    } catch (e) { /* keep polling */ }
+  }
+
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    msg.textContent = 'Sending...';
+    try {
+      const r = await fetch('/demo/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: f.name.value, phone: f.phone.value }) });
+      const d = await r.json();
+      if (r.ok) {
+        msg.textContent = 'Thanks. Your call is on its way.';
+        clearInterval(timer);
+        poll(d.lead);
+        timer = setInterval(() => poll(d.lead), 1500);
+      } else {
+        msg.textContent = d.error === 'phone' ? 'Please enter an Australian phone number.'
+          : d.error === 'limit' ? 'Demo call limit reached for this session.' : 'Sorry, that did not go through.';
+        go.disabled = false;
+      }
+    } catch (err) {
+      msg.textContent = 'Sorry, that did not go through.';
+      go.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

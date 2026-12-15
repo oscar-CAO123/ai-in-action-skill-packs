@@ -1,0 +1,3 @@
+# Sender domains you deal with, one per line (fictional examples)
+greenleaf-supplies.example
+harbourbank.example

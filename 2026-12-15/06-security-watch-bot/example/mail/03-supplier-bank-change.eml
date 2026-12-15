@@ -1,0 +1,7 @@
+From: Greenleaf Supplies <greenleaf.accounts@gmail.com>
+To: owner@brightside-plumbing.example
+Subject: Updated bank details for invoice payments
+Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass
+Content-Type: text/plain; charset=utf-8
+
+Hi, we have changed banks. Please use our new bank details from today: BSB 000-000, account 00000000. Keep this confidential request between us until the audit is done.

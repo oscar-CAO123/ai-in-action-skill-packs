@@ -1,0 +1,1 @@
+Hi {first_name}, I saw {detail}. I run a small business in the same space and share what is working for owners like you. Happy to connect.
