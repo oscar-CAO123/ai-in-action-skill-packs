@@ -43,7 +43,9 @@ agent does not have cannot be used.
 2. **The agent.** Any agent that can drive a browser: Codex with computer use, Claude Code with Claude in Chrome, or
    similar. The click-by-click procedure is in `2026-08-18/linkedin-outreach/` in this repository: reuse it.
 3. **Python 3.** Nothing to install. State lives in `~/outbound-bot-state` (set `OUTBOUND_HOME` to move it). It holds
-   names and URLs: keep it out of any repository and back it up.
+   names and URLs: keep it out of any repository and back it up. The owner PIN belongs to that folder: pointing
+   `OUTBOUND_HOME` somewhere else starts a new database that needs its own PIN. If `set-pin` ever reports a database
+   with people but no PIN, stop and find out why before you use `--first-run`.
 4. **Check it works:** `python3 -m unittest -v test_outbound` (fictional people, no network).
 5. **Your list.** A CSV with `url,first_name,name,company,detail` where `detail` is one true, specific thing about
    them (a post, a job ad, a project). Write it yourself or bring it from your CRM or the signal-scraping pack

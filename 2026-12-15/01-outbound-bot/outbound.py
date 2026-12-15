@@ -7,7 +7,9 @@ This file decides who it may click for, and remembers what happened. The agent n
     python3 outbound.py <command> [options]        (state lives in OUTBOUND_HOME, default ~/outbound-bot-state)
 
 Owner commands (a person at a keyboard, with the owner PIN; agents never run these):
-    set-pin                                                   choose the owner PIN (once; asks for the old one to change it)
+    set-pin [--first-run]                                     choose the owner PIN (once; asks for the old one to change it)
+                                                              The PIN belongs to the state folder: OUTBOUND_HOME moves
+                                                              the database, and a new folder needs its own PIN
     campaign-add --name NAME --note FILE [--followups FILE]   add a campaign with its note and follow-ups
     approve-campaign ID                                       read the note and follow-ups, approve with the PIN
     approve-people ID                                         read every queued person and note, approve with the PIN
@@ -186,8 +188,24 @@ def log(con, key, kind, detail=""):
     con.execute("INSERT INTO events VALUES (?,?,?,?)", (iso(now()), key, kind, detail))
 
 
+def base_key(key):
+    """The profile without a renamed suffix (linkedin.com/in/jane-doe-1a2b3c4d -> linkedin.com/in/jane-doe)."""
+    m = re.match(r"^(linkedin\.com/in/.+?)-(?=[a-z0-9]*\d)[a-z0-9]{4,}$", key or "")
+    return m.group(1) if m else key
+
+
+def same_person(a, b):
+    """Two profile keys that may be one person: equal, one a renamed version of the other, or equal once renamed
+    suffixes are removed. Errs towards a match, so an opt-out is never missed."""
+    return a == b or a.startswith(b + "-") or b.startswith(a + "-") or base_key(a) == base_key(b)
+
+
 def opted(con, key):
-    return bool(con.execute("SELECT 1 FROM optouts WHERE key = ?", (key,)).fetchone())
+    if not key:
+        return False
+    if con.execute("SELECT 1 FROM optouts WHERE key = ?", (key,)).fetchone():
+        return True
+    return any(same_person(key, r["key"]) for r in con.execute("SELECT key FROM optouts"))
 
 
 # ------------------------------------------------------------------ the owner gate
@@ -227,6 +245,13 @@ def owner_approves(con, what):
 def set_pin(con, a):
     if con.execute("SELECT 1 FROM owner WHERE id = 1").fetchone():
         check_pin(con)
+    elif con.execute("SELECT 1 FROM people UNION SELECT 1 FROM events UNION SELECT 1 FROM campaigns LIMIT 1").fetchone():
+        if not a.first_run:
+            sys.exit("refused: this database already has campaigns, people or history but no PIN. If you are the owner and "
+                     "you expected that, run set-pin --first-run")
+        print(f"This state folder ({HOME}) already holds campaigns or people, but has no owner PIN.")
+        if ask("Type yes if you are the owner and want to set the PIN for it: ").strip().lower() != "yes":
+            sys.exit("not set")
     pin = ask("New owner PIN (10 or more characters, not used anywhere else): ", secret=True)
     if len(pin) < 10 or pin != ask("Again: ", secret=True):
         sys.exit("refused: too short, or the two did not match")
@@ -571,8 +596,10 @@ def followup_sent(con, a):
     if not due:
         sys.exit("refused: no approved follow-up is due for this person")
     r = con.execute("SELECT * FROM people WHERE key = ?", (key,)).fetchone()
-    if (r["checked"] or "").split("|")[0] != f"followup{due[0]['stage']}":
-        sys.exit("refused: no passing check-followup for this follow-up")
+    parts = (r["checked"] or "").split("|")
+    if not fresh_check(r, f"followup{due[0]['stage']}") or parts[1] != digest(due[0]["text"]):
+        sys.exit("refused: no passing check-followup of this exact text in the last 10 minutes. If it went out anyway, "
+                 "tell your owner; do not send it again")
     con.execute("UPDATE people SET stage = stage + 1, last_sent_at = ?, followup_ok = NULL, checked = NULL WHERE key = ?", (iso(now()), key))
     log(con, key, "followup_sent", str(due[0]["stage"]))
     print(f"{key}: follow-up {due[0]['stage']} recorded")
@@ -629,7 +656,7 @@ def report(con, a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("set-pin")
+    sub.add_parser("set-pin").add_argument("--first-run", action="store_true")
     x = sub.add_parser("campaign-add"); x.add_argument("--name", required=True); x.add_argument("--note", required=True); x.add_argument("--followups")
     sub.add_parser("approve-campaign").add_argument("id", type=int)
     sub.add_parser("approve-people").add_argument("id", type=int)

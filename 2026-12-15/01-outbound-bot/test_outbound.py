@@ -102,12 +102,12 @@ class Outbound(unittest.TestCase):
     def test_import_skips_repeats_and_variants(self):
         _, out = self.cli("import", str(HERE / "example/prospects.csv"), "--campaign", "1")
         self.assertIn("0 queued", out)
-        self.assertEqual(self.o.url_key("https://au.linkedin.com/in/%65xample-Person-0001/"),
-                         self.o.url_key("https://www.linkedin.com/in/example-person-0001"))
+        self.assertEqual(self.o.url_key("https://au.linkedin.com/in/%65xample-Alex-Example/"),
+                         self.o.url_key("https://www.linkedin.com/in/example-alex-example"))
 
     def test_notes_are_personal_clean_and_complete(self):
         hidden = Path(self.dir, "hidden.csv")
-        hidden.write_text("url,first_name,name,company,detail\nhttps://au.linkedin.com/in/example-person-0004,Kim,Kim Sample,"
+        hidden.write_text("url,first_name,name,company,detail\nhttps://au.linkedin.com/in/example-kim-sample,Kim,Kim Sample,"
                           "Sample Cafe,your post\u200b about\U000e0041 weekend rosters\n", encoding="utf-8")
         self.cli("import", str(hidden), "--campaign", "1")
         self.approve_all()
@@ -144,7 +144,7 @@ class Outbound(unittest.TestCase):
     def test_mark_needs_a_reservation(self):
         self.approve_all()
         with self.assertRaises(SystemExit):
-            self.cli("mark", "https://www.linkedin.com/in/example-person-0001", "sent")
+            self.cli("mark", "https://www.linkedin.com/in/example-alex-example", "sent")
 
     # ---- pause
 
@@ -195,8 +195,8 @@ class Outbound(unittest.TestCase):
 
     def test_optout_any_host_and_bad_url_is_loud(self):
         self.approve_all()
-        self.cli("optout", "https://au.linkedin.com/in/example-person-0002/")
-        self.assertNotIn("example-person-0002", json.dumps(self.batch()))
+        self.cli("optout", "https://au.linkedin.com/in/example-sam-sample/")
+        self.assertNotIn("example-sam-sample", json.dumps(self.batch()))
         code, out = self.cli("optout", "linkedin dot com slash sam")
         self.assertEqual(code, 1)
         self.assertIn("NOT RECORDED", out)
@@ -270,14 +270,14 @@ class Outbound(unittest.TestCase):
         self.cli("followup-sent", url)
 
     def test_urls_with_hidden_or_id_forms_are_refused(self):
-        self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/example-person-0002\u200b"))
+        self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/example-sam-sample\u200b"))
         self.assertIsNone(self.o.url_key("https://www.linkedin.com/in/ACoAAB12345"))
         self.approve_all()
         code, out = self.cli("optout", "https://www.linkedin.com/in/ACoAAB12345")
         self.assertEqual(code, 1)
         self.assertIn("hold", out)
         self.assertEqual(self.batch()["people"], [])  # everything waits for the owner
-        self.cli("resolve-hold", "https://www.linkedin.com/in/ACoAAB12345", "https://www.linkedin.com/in/example-person-0002")
+        self.cli("resolve-hold", "https://www.linkedin.com/in/ACoAAB12345", "https://www.linkedin.com/in/example-sam-sample")
         urls = [p["url"] for p in self.batch()["people"]]
         self.assertTrue(urls)
         self.assertFalse(any("0002" in u for u in urls))
@@ -288,14 +288,39 @@ class Outbound(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=text):
                 self.cli("campaign-add", "--name", "x", "--note", str(Path(self.dir, "n.txt")))
 
-    def test_late_record_of_a_followup_is_kept(self):
+    def test_followup_record_needs_a_fresh_check_of_the_same_text(self):
         url = self.invite_and_accept()
         self.cli("approve-followups")
         text = json.loads(self.cli("followups")[1])[0]["text"]
         self.cli("check-followup", url, "--text", text)
         self.sql("UPDATE people SET checked = replace(checked, substr(checked, -20), ?)", self.ago(minutes=30))
+        with self.assertRaises(SystemExit):
+            self.cli("followup-sent", url)  # a 30-minute-old check is not proof of this send
+        self.cli("check-followup", url, "--text", text)
+        self.sql("UPDATE people SET checked = ? ", "followup1|" + "0" * 64 + "|" + self.o.iso(self.o.now()))
+        with self.assertRaises(SystemExit):
+            self.cli("followup-sent", url)  # a check of some other text does not count
+        self.cli("check-followup", url, "--text", text)
         self.cli("followup-sent", url)
         self.assertEqual(json.loads(self.cli("followups")[1]), [])
+
+    def test_optout_catches_renamed_profiles(self):
+        self.cli("optout", "https://www.linkedin.com/in/sam-sample-x1")
+        Path(self.dir, "renamed.csv").write_text(
+            "url,first_name,name,company,detail\n"
+            "https://www.linkedin.com/in/sam-sample-x1-9f3k2a,Sam,Sam Sample,Sample Co,your post on rosters\n")
+        _, out = self.cli("import", str(Path(self.dir, "renamed.csv")), "--campaign", "1")
+        self.assertIn("0 queued", out)
+        self.assertTrue(self.o.opted(self.o.db(), "linkedin.com/in/sam-sample-x1-9f3k2a"))
+
+    def test_new_pin_on_a_used_database_needs_first_run(self):
+        self.sql("DELETE FROM owner")
+        with self.assertRaises(SystemExit) as e:
+            self.cli("set-pin")
+        self.assertIn("--first-run", str(e.exception))
+        self.cli("set-pin", "--first-run")
+        self.cli("approve-campaign", "1")
+        self.assertIsNotNone(self.o.db().execute("SELECT approved_hash FROM campaigns WHERE id = 1").fetchone()[0])
 
     def test_odd_pause_dates_and_wide_braces(self):
         self.approve_all()
