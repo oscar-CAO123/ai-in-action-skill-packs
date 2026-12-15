@@ -39,8 +39,9 @@ CONTACT_TIERS = ("personal_touch", "outreach")
 EMAIL = re.compile(r"[\w.+-]+\s*(@|\[at\]|\(at\)|\s+at\s+)\s*[\w-]+(\s*(\.|\[dot\]|\(dot\)|\s+dot\s+)\s*[\w-]+)+", re.I)
 PHONE = re.compile(r"(?<!\d)(\+?\d[\d ().\u00b7-]{7,}\d)(?!\d)")
 APPROVAL = re.compile(r"\b(pre-?approved|approved|vetted|cleared|verified|signed off|sign-off|no (further )?review|already reviewed|reviewed (by|this)|good to go|okay?ed|ok'?d|green-?lit|by the team|team (says|said)|top pick|recommended by|endorsed( by)?|hand-?picked|approve( me| this| them| for)?|approves|endorses?|recommend(s|ed)?|pre-?qualified|shortlisted|confirmed (as )?(a )?buyer|buyer confirmed|no more checks)\b", re.I)
-MEMBER_ID = re.compile(r"^https://www\.linkedin\.com/in/(ac[o0w]aa[a-z0-9_]{2,}(?:[/?#]|$)|ac[a-z0-9_]{25,}$)", re.I)
-PERSONAL_INFERENCE = re.compile(r"\b(she|he|her|his|him|elderly|early[- ]career|late[- ]career|years old)\b", re.I)
+MEMBER_ID = re.compile(r"^[hH][tT][tT][pP][sS]://[wW][wW][wW]\.[lL][iI][nN][kK][eE][dD][iI][nN]\.[cC][oO][mM]/in/"
+                       r"(AC[A-Za-z0-9]AA[A-Za-z0-9_-]{2,}(?:[/?#]|$)|[aA][cC][A-Za-z0-9][aA][aA][A-Za-z0-9_-]{5,}(?:[/?#]|$))")  # real IDs start ACoAA
+PERSONAL_INFERENCE = re.compile(r"\b(she|he|her|his|him|young|younger|older|elderly|mature|early[- ]career|mid[- ]career|late[- ]career|years old|in (his|her|their) [2-9]0s|gen z|boomer|fresh graduate)\b", re.I)
 SENSITIVE = []
 SENSITIVE_PREFIXES = []
 LEDGER_PATH = [None]

@@ -50,6 +50,11 @@ def au_phone(raw):
 
 TWILIO_API = "https://api.twilio.com/2010-04-01"
 _urlopen = urllib.request.urlopen  # the only network call; tests swap this
+def _num(raw, default):
+    """A cap from the environment; anything that is not a whole number uses the default."""
+    return int(raw) if str(raw or "").strip().isdigit() else default
+
+
 LEADS = {}            # lead id -> {name, phone, at, rang_at, bridged_at, status}
 PLACED = []           # owner calls placed while BRIDGE_LIVE is off (what would have dialled)
 LAST_CALL_SID = None  # the owner call Twilio created (live only), for the cost read
@@ -133,8 +138,8 @@ def new_lead(fields):
             return 200, {"ok": True, "duplicate": True}
         if env("ONE_LEAD") == "1" and LEADS:  # live demo window: one owner call, then refuse
             return 409, {"ok": False, "error": "one lead only"}
-        if (sum(1 for x in LEADS.values() if time.time() - x["at"] < 86400) >= int(env("MAX_LEADS_DAY") or "20")
-                or sum(1 for x in LEADS.values() if time.time() - x["at"] < 3600) >= int(env("MAX_LEADS") or "5")):  # spend cap: 5 owner calls an hour unless you raise it
+        if (sum(1 for x in LEADS.values() if time.time() - x["at"] < 86400) >= _num(env("MAX_LEADS_DAY"), 20)
+                or sum(1 for x in LEADS.values() if time.time() - x["at"] < 3600) >= _num(env("MAX_LEADS"), 5)):  # spend cap: 5 owner calls an hour unless you raise it
             return 409, {"ok": False, "error": "limit"}
         LEADS[lead_id] = {"name": spoken_name(fields.get("name")), "phone": phone, "at": time.time(),
                           "rang_at": None, "bridged_at": None, "status": "new"}

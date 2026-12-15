@@ -185,7 +185,8 @@ class Phishing(unittest.TestCase):
         for body in ("Our bank is now open 9am to 4pm on Saturdays.", "Your updated account details are below for the new billing portal.",
                      "Remittance advice: the bank is now processing payments in 2 days.", "Please pay the invoice to the account on file."):
             self.assertFalse(any("bank or payment" in x for x in self.mail(h, body)["reasons"]), body)
-        self.assertIsNone(phish_check.lookalike("sydney-harbour-bank-group.example", ["harbourbank.example"]))
+        self.assertIsNotNone(phish_check.lookalike("harbour-bank-secure-login.example", ["harbourbank.example"]))
+        self.assertIsNone(phish_check.lookalike("harbourbank.example", ["harbourbank.example"]))
         start = __import__("time").time()
         phish_check.check(("From: a@b.example\nContent-Type: text/html\n\n" + "<" * 200000).encode(), [], [])
         self.assertLess(__import__("time").time() - start, 5)

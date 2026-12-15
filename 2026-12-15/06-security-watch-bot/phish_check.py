@@ -135,7 +135,7 @@ def lookalike(dom, trusted):
         if skeleton(bl) == skeleton(tl):
             return t
         if len(tl) >= 5 and (one_edit(bl, tl) or tl in bl.split("-") or (tl in bl and len(bl) - len(tl) <= 8)
-                             or (tl in bl.replace("-", "") and len(bl.replace("-", "")) - len(tl) <= 8)):
+                             or (tl in bl.replace("-", "") and len(bl.replace("-", "")) - len(tl) <= 14)):
             return t
     return None
 
@@ -213,7 +213,7 @@ def _check(raw, my_domains, known):
 
     auth_headers = [str(h).lower() for h in msg.get_all("Authentication-Results") or []]
     with_results = [h for h in auth_headers if re.search(r"\b(spf|dkim|dmarc)=", h)]
-    auths = with_results[0] if with_results else ""  # the top header with results: your mail server adds it; lower ones can be forged
+    auths = with_results[0] if with_results and re.search(r"\b(spf|dkim|dmarc)=", auth_headers[0]) else ""  # the top header with results: your mail server adds it; lower ones can be forged
     if not auths:
         add(15, "no sign-in check result on this message (SPF, DKIM, DMARC unknown)")
     for mech in ("spf", "dkim", "dmarc"):
