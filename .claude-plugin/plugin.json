@@ -1,7 +1,7 @@
 {
   "name": "ai-in-action",
-  "description": "The AI in Action skills, current drops 1, 8 and 15 September, 6 October, 3 and 17 November 2026: the gauntlet, sharing your skills as a plugin, computer use, Seedance prompting, the content formats, stop the slop, the content operating system, the Blender motion study, the content machine, the ad tape recut, the soundbite miner, the agent context transfer, build your own CRM, voice quote, agent loops, the email newsletter, and the content system update.",
-  "version": "2026.11.17",
+  "description": "The AI in Action skills, current drops 1, 8 and 15 September, 6 October, 3 and 17 November and 15 December 2026: the gauntlet, sharing your skills as a plugin, computer use, Seedance prompting, the content formats, stop the slop, the content operating system, the Blender motion study, the content machine, the ad tape recut, the soundbite miner, the agent context transfer, build your own CRM, voice quote, agent loops, the email newsletter, the content system update, the outbound bot, the call bridge, signal scraping, four department skills, the security watch bot and the verification loop.",
+  "version": "2026.12.15",
   "author": {
     "name": "Open Operator",
     "url": "https://github.com/oscar-CAO123/ai-in-action-skill-packs"
@@ -25,7 +25,16 @@
     "./2026-11-03/02-voice-quote",
     "./2026-11-17/01-agent-loops",
     "./2026-11-17/02-email-newsletter",
-    "./2026-11-17/04-content-operating-system-update"
+    "./2026-11-17/04-content-operating-system-update",
+    "./2026-12-15/01-outbound-bot",
+    "./2026-12-15/02-call-bridge",
+    "./2026-12-15/03-signal-scraping",
+    "./2026-12-15/05-department-skills/operations-supplier-order",
+    "./2026-12-15/05-department-skills/finance-overdue-chaser",
+    "./2026-12-15/05-department-skills/customer-service-policy-lookup",
+    "./2026-12-15/05-department-skills/leadership-weekly-snapshot",
+    "./2026-12-15/06-security-watch-bot",
+    "./2026-12-15/07-verification-loop"
   ],
   "keywords": [
     "skills",

@@ -1,0 +1,15 @@
+venue,date,day,food_sales,beverage_sales
+Harbour,2026-10-26,Mon,4120,2890
+Harbour,2026-10-27,Tue,4380,3010
+Harbour,2026-10-28,Wed,5210,3740
+Harbour,2026-10-29,Thu,6890,5120
+Harbour,2026-10-30,Fri,9940,9310
+Harbour,2026-10-31,Sat,11820,11240
+Harbour,2026-11-01,Sun,8760,6420
+Hilltop,2026-10-26,Mon,0,0
+Hilltop,2026-10-27,Tue,2980,1460
+Hilltop,2026-10-28,Wed,3310,1620
+Hilltop,2026-10-29,Thu,3920,2010
+Hilltop,2026-10-30,Fri,6140,4480
+Hilltop,2026-10-31,Sat,7710,5390
+Hilltop,2026-11-01,Sun,6020,2740

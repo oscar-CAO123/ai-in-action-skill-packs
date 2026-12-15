@@ -1,0 +1,8 @@
+supplier,cut_off,delivery_days,minimum_order
+Demo Meats,2pm day before,Mon Wed Fri,$250
+Demo Seafood,11am day before,Tue Thu Sat,$200
+Demo Dairy,8pm day before,Daily,$80
+Demo Produce,9pm day before,Mon to Sat,$120
+Demo Dry Goods,Thursday 5pm,Monday only,$300
+Demo Wines,Wednesday 12pm,Thursday only,$400
+Demo Brewing,Tuesday 3pm,Wednesday only,$500

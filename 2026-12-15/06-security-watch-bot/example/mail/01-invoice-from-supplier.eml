@@ -1,0 +1,7 @@
+From: Accounts <accounts@greenleaf-supplies.example>
+To: owner@brightside-plumbing.example
+Subject: Invoice 4471 for November
+Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass
+Content-Type: text/plain; charset=utf-8
+
+Hi, attached is invoice 4471 for November, due on the 30th as usual. Thanks, Greenleaf Supplies accounts.

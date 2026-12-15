@@ -1,0 +1,6 @@
+url,first_name,name,company,detail
+https://www.linkedin.com/in/example-alex-example/,Alex,Alex Example,Example Plumbing,your post about after-hours call-outs
+https://www.linkedin.com/in/example-sam-sample,Sam,Sam Sample,Sample Electrical,your team photo from the new depot
+https://linkedin.com/in/example-jo-placeholder?trk=search,Jo,Jo Placeholder,Placeholder Fitouts,your job ad for a second site manager
+not-a-url,Lee,Lee Nobody,Nowhere,missing link
+https://www.linkedin.com/in/example-alex-example,Alex,Alex Example,Example Plumbing,a repeat row that is skipped

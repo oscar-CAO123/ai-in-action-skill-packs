@@ -1,0 +1,5 @@
+[
+ {"app": "gmail", "account": "owner@brightside-plumbing.example", "scopes": ["read"]},
+ {"app": "google-drive", "account": "owner@brightside-plumbing.example", "scopes": ["read", "write"]},
+ {"app": "xero", "account": "Brightside Plumbing (fictional)", "scopes": ["read"]}
+]

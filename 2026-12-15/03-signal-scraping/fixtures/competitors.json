@@ -1,0 +1,4 @@
+[
+ {"name": "Northwind Talent", "domain": "northwind.example", "staff_markers": ["Northwind"], "topic": "AI hiring", "posts": ["https://www.linkedin.com/posts/northwind-example_post-1", "https://www.linkedin.com/posts/northwind-example_post-2", "https://www.linkedin.com/posts/northwind-example_post-3", "https://www.linkedin.com/posts/northwind-example_post-4"]},
+ {"name": "Bluegum Agents", "domain": "bluegum.example", "staff_markers": ["Bluegum"], "topic": "AI agents in operations", "posts": ["https://www.linkedin.com/posts/bluegum-example_post-1"]}
+]

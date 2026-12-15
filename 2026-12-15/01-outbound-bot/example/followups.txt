@@ -1,0 +1,5 @@
+Thanks for connecting, {first_name}. If it is useful, I can send the one-page checklist we use. No pitch.
+---
+{first_name}, the quickest win I have seen lately is answering new enquiries within five minutes. Want the setup?
+---
+Last one from me, {first_name}. If timing is wrong, all good. The checklist offer stands whenever you want it.

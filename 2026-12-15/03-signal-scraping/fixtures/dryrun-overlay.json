@@ -1,0 +1,6 @@
+{
+ "_about": "Dry-run overlay: business settings pointed at fictional fixtures and a throwaway state folder. No network.",
+ "state_dir": "dryrun-state",
+ "crm_pool_file": "fixtures/crm-pool-sample.json",
+ "suppression_file": "fixtures/suppression-sample.txt"
+}
