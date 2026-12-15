@@ -108,6 +108,7 @@ class GoLive(unittest.TestCase):
         sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]; sock.close()
         os.environ["FORM_PORT"] = str(port)
         os.environ.pop("LEAD_PHONE", None)
+        os.environ.pop("PUBLIC_URL", None)  # the one-time form is local only; a public address turns it off
         result = {}
         t = threading.Thread(target=lambda: result.update(zip(("code", "out"), self.run_main(("x", "--yes", "--form")))))
         real_open = self.real[0]

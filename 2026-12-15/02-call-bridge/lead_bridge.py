@@ -14,6 +14,7 @@ before they are spoken, one bridge per lead, nothing logged but the path. The on
 call, and it runs only when BRIDGE_LIVE=1 (default off: calls are recorded in memory, nothing dials).
 """
 import base64
+import hashlib
 import hmac
 import html
 import json
@@ -85,7 +86,10 @@ def place_owner_call(lead_id):
         Function (twilio-function/press1.js) that dials the lead. Nothing on this Mac needs to be public.
       PUBLIC_URL set (tunnel): Twilio fetches /twilio/owner and /twilio/connect from this server.
     """
-    call = {"To": env("OWNER_PHONE"), "From": env("TWILIO_NUMBER"), "Timeout": "20"}
+    owner = au_phone(env("OWNER_PHONE"))
+    if not owner:  # the phone that rings first must pass the same Australian-number rule as every lead
+        return False
+    call = {"To": owner, "From": env("TWILIO_NUMBER"), "Timeout": "20"}
     if env("PRESS1_URL"):
         lead = LEADS[lead_id]
         action = f"{env('PRESS1_URL')}?lead={urllib.parse.quote(lead['phone'])}"
@@ -124,9 +128,12 @@ def new_lead(fields):
         return 400, {"ok": False, "error": "phone"}
     lead_id = secrets.token_urlsafe(12)
     with _lock:
+        recent = [x for x in LEADS.values() if x["phone"] == phone and time.time() - x["at"] < 600]
+        if recent:  # the same number again within 10 minutes: you were already rung
+            return 200, {"ok": True, "duplicate": True}
         if env("ONE_LEAD") == "1" and LEADS:  # live demo window: one owner call, then refuse
             return 409, {"ok": False, "error": "one lead only"}
-        if env("MAX_LEADS") and len(LEADS) >= int(env("MAX_LEADS")):  # spend cap for a demo session
+        if len(LEADS) >= int(env("MAX_LEADS") or "5"):  # spend cap: 5 owner calls a run unless you raise it
             return 409, {"ok": False, "error": "limit"}
         LEADS[lead_id] = {"name": spoken_name(fields.get("name")), "phone": phone, "at": time.time(),
                           "rang_at": None, "bridged_at": None, "status": "new"}
@@ -282,14 +289,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def keyed(self, prefix, name):
         key = env(name)
-        return key and hmac.compare_digest(self.path.split("?")[0][len(prefix):], key)
+        given = self.path.split("?")[0][len(prefix):]
+        return bool(key) and hmac.compare_digest(given.encode("utf-8", "replace"), key.encode("utf-8"))
 
     def local(self):
-        """The demo form is for this Mac only: loopback caller, and a browser Origin (if any) of this same server."""
-        if self.client_address[0] != "127.0.0.1":
+        """The demo form is for this computer only and never in server or tunnel mode: loopback caller, a Host of this
+        exact server (so a site that re-points its own name at 127.0.0.1 is refused), and a matching Origin if any."""
+        if env("PUBLIC_URL") or self.client_address[0] != "127.0.0.1":
+            return False
+        port = self.server.server_address[1]
+        host = self.headers.get("Host", "")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return False
         origin = self.headers.get("Origin")
-        return origin is None or origin == f"http://{self.headers.get('Host', '')}"
+        return origin is None or origin == f"http://{host}"
+
+    def signed(self, form):
+        """Twilio's X-Twilio-Signature: HMAC-SHA1 of the full URL it called plus every POST field sorted by name,
+        keyed with your auth token. Without PUBLIC_URL and the token there is nothing to check against: refused."""
+        token, public = env("TWILIO_AUTH_TOKEN"), env("PUBLIC_URL")
+        given = self.headers.get("X-Twilio-Signature", "")
+        if not token or not public or not given:
+            return False
+        data = public.rstrip("/") + self.path + "".join(k + form[k] for k in sorted(form))
+        want = base64.b64encode(hmac.new(token.encode(), data.encode("utf-8", "replace"), hashlib.sha1).digest()).decode()
+        return hmac.compare_digest(want.encode(), given.encode("utf-8", "replace"))
 
     def do_GET(self):
         if self.path == "/" and self.local():
@@ -326,6 +350,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.keyed(prefix, "TWILIO_PATH_KEY"):
                     return self.send(404, {"error": "not found"})
                 form = self.body() or {}
+                if not self.signed(form):
+                    return self.send(404, {"error": "not found"})
                 if env("TWILIO_ACCOUNT_SID") and form.get("AccountSid") != env("TWILIO_ACCOUNT_SID"):
                     return self.send(404, {"error": "not found"})
                 out = owner_answers(lead_id) if step == "owner" else owner_pressed(lead_id, form.get("Digits", ""))

@@ -1,6 +1,11 @@
 """Offline tests for the speed-to-lead bridge, both legs, over real local HTTP. Run: python3 -m unittest -v test_lead_bridge"""
+import base64
+import hashlib
+import hmac
+import http.client
 import os
 import unittest
+import urllib.parse
 
 import fake_lead as fl
 
@@ -153,6 +158,7 @@ class LeadBridge(unittest.TestCase):
 
     def test_form_page_served_offline(self):
         import urllib.request
+        os.environ.pop("PUBLIC_URL")  # the demo form exists only without a public address
         with urllib.request.urlopen(self.base + "/", timeout=5) as r:
             page = r.read().decode()
         self.assertIn("Get a call back", page)
@@ -160,7 +166,9 @@ class LeadBridge(unittest.TestCase):
         self.assertNotIn("{{", page)
 
     def test_form_submit_rings_owner_and_press1_dials_typed_number(self):
+        os.environ.pop("PUBLIC_URL")
         self.assertEqual(self.form_post({"name": "Demo Lead", "phone": "0491 570 110"}, origin=self.base), 200)
+        os.environ["PUBLIC_URL"] = fl.TEST_ENV["PUBLIC_URL"]  # Twilio's two steps are signed against the public URL
         lead_id = self.mod.PLACED[-1]["lead"]
         _, owner = fl.twilio(self.base, "owner", lead_id)
         self.assertIn("Demo Lead just sent their details", owner)
@@ -168,13 +176,16 @@ class LeadBridge(unittest.TestCase):
         self.assertIn("<Number>+61491570110</Number>", connect)
 
     def test_form_refuses_other_origins(self):
+        os.environ.pop("PUBLIC_URL")
         self.assertEqual(self.form_post({"name": "X", "phone": "0491570156"}, origin="https://evil.example"), 404)
         self.assertEqual(self.mod.PLACED, [])
 
     def test_form_bad_phone(self):
+        os.environ.pop("PUBLIC_URL")
         self.assertEqual(self.form_post({"name": "X", "phone": "123"}), 400)
 
     def test_one_lead_window(self):
+        os.environ.pop("PUBLIC_URL")
         os.environ["ONE_LEAD"] = "1"
         try:
             self.assertEqual(self.form_post({"name": "A", "phone": "0491570156"}), 200)
@@ -203,6 +214,67 @@ class LeadBridge(unittest.TestCase):
         os.environ["BRIDGE_ENABLED"] = "0"
         status, _ = fl.submit_lead(self.base)
         self.assertEqual(status, 503)
+        self.assertEqual(self.mod.PLACED, [])
+
+
+    # ---- PR review hardening
+
+    def raw(self, method, path, body=b"", headers=None):
+        host, port = self.base.replace("http://", "").split(":")
+        c = http.client.HTTPConnection(host, int(port), timeout=5)
+        c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        for k, v in {"Host": f"127.0.0.1:{port}", "Content-Length": str(len(body)), **(headers or {})}.items():
+            c.putheader(k, v)
+        c.endheaders(body)
+        r = c.getresponse()
+        return r.status, r.read().decode(errors="replace")
+
+    def test_demo_routes_off_when_public(self):
+        self.assertTrue(os.environ.get("PUBLIC_URL"))
+        self.assertEqual(self.raw("GET", "/")[0], 404)
+        self.assertEqual(self.raw("POST", "/demo/lead", b'{"name":"A","phone":"0491570156"}',
+                                  {"Content-Type": "application/json"})[0], 404)
+
+    def test_twilio_requests_must_be_signed(self):
+        _, lead_id = self.lead()
+        path = f"/twilio/owner/test-path-key?lead={lead_id}"
+        form = {"AccountSid": fl.TEST_ENV["TWILIO_ACCOUNT_SID"], "CallSid": "CAfake"}
+        body = urllib.parse.urlencode(form).encode()
+        ctype = {"Content-Type": "application/x-www-form-urlencoded"}
+        self.assertEqual(self.raw("POST", path, body, ctype)[0], 404)  # no signature
+        self.assertEqual(self.raw("POST", path, body, {**ctype, "X-Twilio-Signature": "bm9wZQ=="})[0], 404)
+        url = os.environ["PUBLIC_URL"] + path
+        data = url + "".join(k + form[k] for k in sorted(form))
+        sig = base64.b64encode(hmac.new(fl.TEST_ENV["TWILIO_AUTH_TOKEN"].encode(), data.encode(), hashlib.sha1).digest()).decode()
+        self.assertEqual(self.raw("POST", path, body, {**ctype, "X-Twilio-Signature": sig})[0], 200)
+
+    def test_lead_cap_and_repeat_phone(self):
+        self.lead()
+        self.lead()
+        self.assertEqual(len(self.mod.PLACED), 1)  # the same phone within 10 minutes rings you once
+        statuses = [self.lead(phone=f"0491 570 {n}")[0] for n in ("110", "313", "737", "157", "159")]
+        self.assertEqual(statuses[-1], 409)  # five leads a run by default
+        self.assertEqual(len(self.mod.PLACED), 5)
+
+    def test_demo_form_refuses_other_hosts(self):
+        os.environ.pop("PUBLIC_URL")
+        try:
+            self.assertEqual(self.raw("GET", "/")[0], 200)
+            self.assertEqual(self.raw("GET", "/", headers={"Host": "rebind.example:80"})[0], 404)
+        finally:
+            os.environ["PUBLIC_URL"] = fl.TEST_ENV["PUBLIC_URL"]
+
+    def test_non_ascii_path_is_404(self):
+        import socket
+        host, port = self.base.replace("http://", "").split(":")
+        with socket.create_connection((host, int(port)), timeout=5) as s:
+            s.sendall("POST /lead/\u00e9t\u00e9 HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}".encode("utf-8"))
+            reply = s.recv(200).decode(errors="replace")
+        self.assertIn(" 404 ", reply.split("\r\n")[0])
+
+    def test_owner_phone_must_be_australian(self):
+        os.environ["OWNER_PHONE"] = "+14155550100"
+        status, _ = fl.submit_lead(self.base)
         self.assertEqual(self.mod.PLACED, [])
 
 

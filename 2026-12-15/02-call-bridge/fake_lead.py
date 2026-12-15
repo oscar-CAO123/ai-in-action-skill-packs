@@ -3,6 +3,9 @@
 A lead form posts, the bridge "rings" the owner (recorded, not dialled), the owner hears the line, presses 1, and the
 bridge answers with the Dial to the lead. Run: python3 fake_lead.py
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -22,6 +25,7 @@ TEST_ENV = {
     "TWILIO_NUMBER": "+61491570158",
     "OWNER_PHONE": "+61491570157",
     "PUBLIC_URL": "https://bridge.example.test",
+    "TWILIO_AUTH_TOKEN": "test-only-" "auth-token-not-real",
 }
 
 
@@ -33,10 +37,10 @@ def start_server():
     return server, f"http://127.0.0.1:{server.server_address[1]}", lead_bridge
 
 
-def post(url, data, as_json=False):
+def post(url, data, as_json=False, headers=None):
     body = json.dumps(data).encode() if as_json else urllib.parse.urlencode(data).encode()
     ctype = "application/json" if as_json else "application/x-www-form-urlencoded"
-    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": ctype})
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": ctype, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             return r.status, r.read().decode()
@@ -52,7 +56,11 @@ def twilio(base, step, lead_id, digits=None, key=TEST_ENV["TWILIO_PATH_KEY"], ac
     form = {"AccountSid": account, "CallSid": "CAfake"}
     if digits is not None:
         form["Digits"] = digits
-    return post(f"{base}/twilio/{step}/{key}?lead={lead_id}", form)
+    path = f"/twilio/{step}/{key}?lead={lead_id}"
+    data = os.environ.get("PUBLIC_URL", "").rstrip("/") + path + "".join(k + form[k] for k in sorted(form))
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    sig = base64.b64encode(hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()).decode()
+    return post(base + path, form, headers={"X-Twilio-Signature": sig})  # signed the way Twilio signs
 
 
 def said(twiml):

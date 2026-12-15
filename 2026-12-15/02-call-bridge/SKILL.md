@@ -73,7 +73,10 @@ Function's path and visibility (read-only, never a key).
 ## Built-in guardrails
 
 - Off unless `BRIDGE_ENABLED=1`, and nothing dials unless `BRIDGE_LIVE=1`.
-- Secret webhook paths, Twilio account check, one bridge per lead, names cleaned before they are spoken.
+- Secret webhook paths, Twilio's request signature checked on every call step, Twilio account check, one bridge per
+  lead, names cleaned before they are spoken.
+- At most 5 owner calls a run (`MAX_LEADS`), and the same number submitted again within 10 minutes rings you once.
+- The demo form answers only on this computer (`http://127.0.0.1:8081/`) and switches off when `PUBLIC_URL` is set.
 - Australian numbers only (change `au_phone` in `lead_bridge.py` for another country). The Function refuses any
   other number and any key but 1.
 - Logs show the route only, never a name, number or key.
